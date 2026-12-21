@@ -43,3 +43,13 @@ export function reconcileContentViewBounds(
 
   return changed;
 }
+
+// Native menu transitions can resize the window's client area without a
+// window resize event. Observe the root view, not the BrowserView we resize.
+export function observeContentViewBounds(
+  root: Pick<NodeJS.EventEmitter, "on" | "removeListener">,
+  reconcile: () => void,
+): () => void {
+  root.on("bounds-changed", reconcile);
+  return () => root.removeListener("bounds-changed", reconcile);
+}

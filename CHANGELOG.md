@@ -26,6 +26,9 @@
 
 ### Changed
 
+- Reduce idle CPU work on Windows and Linux by responding to menu bar size
+  changes instead of polling window dimensions 20 times per second.
+
 - Reduce sidebar work by checking only the affected chat’s preview and read
   status when a notification is due.
 
