@@ -4,6 +4,8 @@
 
 ### Security
 
+- Update typescript-eslint to fix minimatch advisories in the lint tools.
+
 - Update glob, minimatch and semver in the updater and refresh tar and
   cross-spawn in the build tools.
 

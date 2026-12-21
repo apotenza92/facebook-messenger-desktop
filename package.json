@@ -98,8 +98,6 @@
     "@playwright/test": "1.57.0",
     "@tufjs/canonical-json": "2.0.0",
     "@types/node": "^20.10.0",
-    "@typescript-eslint/eslint-plugin": "8.65.0",
-    "@typescript-eslint/parser": "8.65.0",
     "electron": "42.11.18",
     "electron-builder": "26.15.3",
     "eslint": "9.39.2",
@@ -110,6 +108,6 @@
     "prettier": "3.8.0",
     "sharp": "0.35.5",
     "typescript": "^5.3.3",
-    "typescript-eslint": "8.65.0"
+    "typescript-eslint": "8.76.0"
   }
 }
