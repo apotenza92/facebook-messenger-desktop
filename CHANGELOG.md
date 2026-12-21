@@ -4,6 +4,9 @@
 
 ### Security
 
+- Update glob, minimatch and semver in the updater and refresh tar and
+  cross-spawn in the build tools.
+
 - Update Electron to 42.11.18, as Electron 41 no longer receives security
   fixes. This distrusts compromised eMudhra intermediate certificates, applies
   SameSite cookie restrictions to windows opened from links, and stops
@@ -25,6 +28,14 @@
   makes release builds several minutes faster. Installers are about 0.3% larger.
 
 ### Fixed
+
+- Keep Facebook's navigation bar hidden when large attachments and download
+  controls appear in an ordinary chat (#120).
+- Skip sidebar alerts for previews labelled “Draft:” or “You:” while the chat
+  still appears unread. Incoming messages such as “You free tonight?” still
+  notify (#105).
+- Give Messenger up to five seconds to load the mute icon for newly listed
+  or previously muted chats before showing a sidebar alert (#105).
 
 - Stop offering to move the app into Applications when macOS runs it from a
   temporary App Translocation copy, which happens when a downloaded app was

@@ -2011,6 +2011,10 @@
   // state (a reply from another device, or a message already read
   // elsewhere after wake). Waiting lets that state arrive first.
   const SIDEBAR_SETTLE_MS = 1500;
+  // A row can become unread before Messenger loads its mute icon (#105).
+  // Allow extra time for an unknown row or a disappearing mute icon, while
+  // keeping ordinary messages in known unmuted conversations responsive.
+  const MUTE_ICON_SETTLE_MS = 5000;
   // Hidden pages run timers about once a minute, so only a much longer gap
   // means the computer slept (including Modern Standby, which may not emit
   // a resume event).
@@ -2023,6 +2027,7 @@
   type SidebarThreadState = {
     preview: string;
     unread: boolean;
+    muted: boolean;
     // Preview already announced or recorded as seen; cleared once read.
     // Kept when the row leaves the rendered list, so a virtualised row
     // that renders again is not announced twice.
@@ -2065,6 +2070,7 @@
       sidebarThreads.set(row.threadKey, {
         preview: row.preview,
         unread: row.unread,
+        muted: row.muted,
         announcedPreview: row.unread ? row.preview : null,
       });
       if (!row.unread) continue;
@@ -2174,6 +2180,7 @@
       sidebarThreads.set(threadKey, {
         preview: row.preview,
         unread: true,
+        muted: row.muted,
         announcedPreview: row.preview,
       });
     };
@@ -2189,6 +2196,16 @@
       log("Sidebar notification skipped - message synced late", {
         href: threadKey,
         timeLabel: row.timeLabel,
+      });
+      markSeen();
+      return;
+    }
+    // The unread badge can outlive a synced send, or appear while the
+    // sidebar still shows a local draft instead of the incoming message.
+    // Require an explicit label so questions like "You sent me that?" pass.
+    if (/^(?:draft|you)\s*[:：]/i.test(row.preview)) {
+      log("Sidebar notification skipped - self-authored preview", {
+        href: threadKey,
       });
       markSeen();
       return;
@@ -2224,6 +2241,7 @@
         sidebarThreads.set(row.threadKey, {
           preview: row.preview,
           unread: false,
+          muted: row.muted,
           announcedPreview: null,
         });
         continue;
@@ -2231,10 +2249,16 @@
 
       const changed =
         !previous || !previous.unread || previous.preview !== row.preview;
-      const announcedPreview = previous?.announcedPreview ?? null;
+      // Remember a visible mute icon even if a rerender removes it before
+      // the pending check fires. A later preview gets its own decision.
+      if (row.muted) cancelSidebarCheck(row.threadKey);
+      const announcedPreview = row.muted
+        ? row.preview
+        : (previous?.announcedPreview ?? null);
       sidebarThreads.set(row.threadKey, {
         preview: row.preview,
         unread: true,
+        muted: row.muted,
         announcedPreview,
       });
       if (
@@ -2249,7 +2273,9 @@
         row.threadKey,
         window.setTimeout(
           () => checkSidebarThread(row.threadKey),
-          SIDEBAR_SETTLE_MS,
+          !row.muted && (!previous || previous.muted)
+            ? MUTE_ICON_SETTLE_MS
+            : SIDEBAR_SETTLE_MS,
         ),
       );
     }

@@ -1436,16 +1436,16 @@ ipcRenderer.on(
     incomingCallOverlayHintActive ||
     detectIncomingCallOverlayVisible();
 
-  const countTopAnchoredActions = (
+  const getTopAnchoredActions = (
     selector: string,
     minTop = -120,
     maxTop = 220,
     minRightFraction = 0,
-  ): number => {
+  ): HTMLElement[] => {
     const nodes = Array.from(
       document.querySelectorAll(selector),
     ) as HTMLElement[];
-    let count = 0;
+    const actions: HTMLElement[] = [];
     for (const node of nodes) {
       if (!isMediaOverlayElementVisible(node)) continue;
 
@@ -1459,10 +1459,10 @@ ipcRenderer.on(
         continue;
       }
 
-      count += 1;
+      actions.push(node);
     }
 
-    return count;
+    return actions;
   };
 
   const countMediaNavigationActions = (
@@ -1543,15 +1543,16 @@ ipcRenderer.on(
     const shareSelector = mediaShareSelectors.join(", ");
     const navigationSelector = mediaNavigationSelectors.join(", ");
 
-    const dismissCount = countTopAnchoredActions(dismissSelector, -160, 260);
-    const downloadCount = countTopAnchoredActions(
-      downloadSelector,
-      -160,
-      260,
-      0.35,
-    );
-    const shareCount = countTopAnchoredActions(shareSelector, -160, 260, 0.35);
+    const dismissActions = getTopAnchoredActions(dismissSelector, -160, 260);
+    const dismissCount = dismissActions.length;
+    const downloadActions = getTopAnchoredActions(downloadSelector, -160, 260, 0.35);
+    const downloadCount = downloadActions.length;
+    const shareCount = getTopAnchoredActions(shareSelector, -160, 260, 0.35).length;
     const navigationCount = countMediaNavigationActions(navigationSelector);
+    const hasDialogDownloadAction = downloadActions.some((action) => {
+      const dialog = action.closest('[role="dialog"], [aria-modal="true"]');
+      return dialog && dismissActions.some((dismiss) => dialog.contains(dismiss));
+    });
 
     return {
       path,
@@ -1561,6 +1562,7 @@ ipcRenderer.on(
       dismissCount,
       hasDownloadAction: downloadCount > 0,
       downloadCount,
+      hasDialogDownloadAction,
       hasShareAction: shareCount > 0,
       shareCount,
       hasNavigationAction: navigationCount > 0,

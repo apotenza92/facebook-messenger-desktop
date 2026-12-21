@@ -2523,6 +2523,34 @@ const runWindowOpenRoutingTests = () => {
 };
 
 const runMediaOverlayPolicyTests = () => {
+  const chatWithInlineMedia = {
+    path: "/messages/t/123",
+    modeFromPath: "chat",
+    threadSubtabRoute: false,
+    hasDismissAction: true,
+    dismissCount: 1,
+    hasDownloadAction: true,
+    downloadCount: 2,
+    hasShareAction: false,
+    shareCount: 0,
+    hasNavigationAction: false,
+    navigationCount: 0,
+    hasLargeMedia: true,
+    hasDialogDownloadAction: false,
+  };
+  assertEqual(
+    evaluateMediaOverlayVisible(chatWithInlineMedia),
+    false,
+    "#120 generic Save or Download matches in a chat must not reveal the Facebook header",
+  );
+  assertEqual(
+    evaluateMediaOverlayVisible({
+      ...chatWithInlineMedia,
+      hasDialogDownloadAction: true,
+    }),
+    true,
+    "#120 a viewer dialog with a download action can omit sharing controls",
+  );
   assertEqual(
     evaluateMediaOverlayVisible({
       path: "/messages/media_viewer.123",

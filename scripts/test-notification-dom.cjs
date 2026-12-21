@@ -319,10 +319,18 @@ const SCENARIOS = [
     },
     expect: [{ title: "Tester B", body: "are you free tonight?" }],
   },
-  // Sending a message, from any device, advances the user's read marker, so
-  // Messenger renders the row read (Facebook's MWThreadAddOnSecondary shows
-  // the unread badge and the viewer's own last message exclusively). The
-  // engine relies on that state, not on a language-specific "You:" prefix.
+  {
+    id: "sidebar-private-previews",
+    description: "an unread row never announces a draft or a synced outgoing message",
+    steps: async (d) => {
+      await incoming(d, thread(1002), "Tester B", "Draft: still typing");
+      await incoming(d, thread(1001), "Tester A", "You: on my way");
+      await d.run(6 * SECOND);
+      await incoming(d, thread(1002), "Tester B", "You free tonight?");
+      await d.run(6 * SECOND);
+    },
+    expect: [{ title: "Tester B", body: "You free tonight?" }],
+  },
   {
     id: "baseline-self-sent",
     description: "the user's own message from another device is silent",
@@ -378,6 +386,12 @@ const SCENARIOS = [
     "words-you-up",
     "an incoming 1:1 message starting with 'you' is delivered",
     "you up?",
+  ),
+
+  messageScenario(
+    "words-you-sent",
+    "an incoming question about an earlier message is delivered",
+    "You sent me the address already?",
   ),
 
   // --- Symptom: notifications for messages the user sent -----------------
@@ -659,6 +673,53 @@ const SCENARIOS = [
       await d.run(5 * SECOND);
     },
     expect: [],
+  },
+  {
+    id: "muted-icon-transient",
+    description: "a mute icon seen before a rerender keeps the pending alert silent",
+    steps: async (d) => {
+      const row = {
+        ...readList()[2],
+        body: "Tester D: lunch today?",
+        time: "now",
+        unread: true,
+      };
+      await d.replace({ ...row, muted: true });
+      await d.run(SECOND);
+      await d.replace(row);
+      await d.run(6 * SECOND);
+    },
+    expect: [],
+  },
+  ...[true, false].map((listed) => ({
+    id: listed ? "muted-icon-rerender" : "muted-icon-late",
+    description: "a delayed mute icon suppresses an unread group alert (#105)",
+    initialRows: listed
+      ? [...readList().slice(0, 2), { ...readList()[2], muted: true }]
+      : readList().slice(0, 2),
+    steps: async (d) => {
+      const row = {
+        ...readList()[2],
+        body: "Tester D: lunch today?",
+        time: "now",
+        unread: true,
+      };
+      await d.replace(row);
+      await d.run(4 * SECOND);
+      await d.replace({ ...row, muted: true });
+      await d.run(5 * SECOND);
+    },
+    expect: [],
+  })),
+  {
+    id: "new-unmuted-conversation",
+    description: "a newly listed unmuted conversation still notifies once",
+    initialRows: readList().slice(0, 2),
+    steps: async (d) => {
+      await incoming(d, thread(1003), "Group C", "Tester D: lunch today?");
+      await d.run(5 * SECOND);
+    },
+    expect: [{ title: "Group C", body: "Tester D: lunch today?" }],
   },
   {
     id: "repeat-after-read",
