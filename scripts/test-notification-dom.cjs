@@ -675,6 +675,27 @@ const SCENARIOS = [
     expect: [],
   },
   {
+    id: "muted-icon-between-scans",
+    description: "a mute icon visible for one frame during a pending alert is remembered (#105)",
+    steps: async (d) => {
+      const row = {
+        ...readList()[2],
+        body: "Tester D: lunch today?",
+        time: "now",
+        unread: true,
+      };
+      await d.replace(row);
+      await d.run(SECOND);
+      await d.replace({ ...row, muted: true });
+      await d.run(16);
+      await d.replace(row);
+      await d.run(6 * SECOND);
+      await d.replace({ ...row, body: "Tester D: tomorrow?" });
+      await d.run(6 * SECOND);
+    },
+    expect: [{ title: "Group C", body: "Tester D: tomorrow?" }],
+  },
+  {
     id: "muted-icon-transient",
     description: "a mute icon seen before a rerender keeps the pending alert silent",
     steps: async (d) => {

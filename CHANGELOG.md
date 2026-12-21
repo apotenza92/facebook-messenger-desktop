@@ -35,7 +35,8 @@
   still appears unread. Incoming messages such as “You free tonight?” still
   notify (#105).
 - Give Messenger up to five seconds to load the mute icon for newly listed
-  or previously muted chats before showing a sidebar alert (#105).
+  or previously muted chats. Keep the alert silent even if the icon appears
+  for only one frame before the chat list redraws (#105).
 
 - Stop offering to move the app into Applications when macOS runs it from a
   temporary App Translocation copy, which happens when a downloaded app was

@@ -2231,6 +2231,16 @@
     sendNotification(row.title, row.preview, "MUTATION", icon, threadKey);
   };
 
+  const rememberMutedPreview = (row: SidebarRow): void => {
+    cancelSidebarCheck(row.threadKey);
+    sidebarThreads.set(row.threadKey, {
+      preview: row.preview,
+      unread: true,
+      muted: true,
+      announcedPreview: row.preview,
+    });
+  };
+
   const processSidebar = (sidebar: Element): void => {
     if (isSettling) return;
 
@@ -2247,14 +2257,13 @@
         continue;
       }
 
+      if (row.muted) {
+        rememberMutedPreview(row);
+        continue;
+      }
       const changed =
         !previous || !previous.unread || previous.preview !== row.preview;
-      // Remember a visible mute icon even if a rerender removes it before
-      // the pending check fires. A later preview gets its own decision.
-      if (row.muted) cancelSidebarCheck(row.threadKey);
-      const announcedPreview = row.muted
-        ? row.preview
-        : (previous?.announcedPreview ?? null);
+      const announcedPreview = previous?.announcedPreview ?? null;
       sidebarThreads.set(row.threadKey, {
         preview: row.preview,
         unread: true,
@@ -2273,7 +2282,7 @@
         row.threadKey,
         window.setTimeout(
           () => checkSidebarThread(row.threadKey),
-          !row.muted && (!previous || previous.muted)
+          !previous || previous.muted
             ? MUTE_ICON_SETTLE_MS
             : SIDEBAR_SETTLE_MS,
         ),
@@ -2306,7 +2315,33 @@
     const SIDEBAR_SCAN_DELAY_MS = 100;
     let observedSidebar: Element | null = null;
     let scanTimeoutId: number | null = null;
-    const observer = new MutationObserver(() => {
+    // A muted row can disappear before the debounced scan (#105). Inspect
+    // new icons immediately without scanning every row on presence updates.
+    const checkAddedIcon = (node: Node): void => {
+      if (!(node instanceof Element) || !node.isConnected) return;
+      const signals = getSidebarRowSignals();
+      const subtree = node.closest("svg") ?? node;
+      if (!signals?.isSidebarRowMuted(subtree)) return;
+      const parent = subtree.closest(selectors.conversationRow);
+      const rows = parent
+        ? [parent]
+        : subtree.querySelectorAll(selectors.conversationRow);
+      rows.forEach((element) => {
+        const row = signals.readSidebarRow(element);
+        if (row?.unread && row.muted) rememberMutedPreview(row);
+      });
+    };
+    const iconAttributes = ["d", "href", "xlink:href"];
+    const observer = new MutationObserver((records) => {
+      if (!isSettling) {
+        for (const record of records) {
+          if (record.type === "childList") {
+            record.addedNodes.forEach(checkAddedIcon);
+          } else if (iconAttributes.includes(record.attributeName ?? "")) {
+            checkAddedIcon(record.target);
+          }
+        }
+      }
       if (scanTimeoutId !== null) return;
       scanTimeoutId = window.setTimeout(() => {
         scanTimeoutId = null;
@@ -2323,7 +2358,7 @@
         subtree: true,
         childList: true,
         attributes: true,
-        attributeFilter: ["class", "style", "src", "alt", "aria-label"],
+        attributeFilter: ["class", "style", "src", "alt", "aria-label", ...iconAttributes],
       });
       startSettlingPeriod({
         reason,
