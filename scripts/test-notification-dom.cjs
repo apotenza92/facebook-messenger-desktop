@@ -508,6 +508,33 @@ const SCENARIOS = [
     expect: [{ title: "Tester B", body: "are you free tonight?" }],
   },
 
+  {
+    id: "discard-suppressed-notifications",
+    description: "discarded native notifications and their listeners can be collected",
+    steps: async (d) => {
+      await d.page.evaluate(() => {
+        window.__discarded = Array.from({ length: 100 }, (_, i) => {
+          const item = new Notification("Activity", { body: String(i) });
+          item.addEventListener("click", () => item.close());
+          if (i % 2 === 0) item.close();
+          return new WeakRef(item);
+        });
+      });
+      const session = await d.page.context().newCDPSession(d.page);
+      try {
+        await session.send("HeapProfiler.collectGarbage");
+      } finally {
+        await session.detach();
+      }
+    },
+    expect: [],
+    check: async (d) => {
+      const retained = await d.page.evaluate(() =>
+        window.__discarded.filter((ref) => ref.deref()).length,
+      );
+      return retained ? `retained ${retained} discarded notifications` : null;
+    },
+  },
   // --- Diagnostics probe ------------------------------------------------------
   {
     id: "probe-records-structure-only",

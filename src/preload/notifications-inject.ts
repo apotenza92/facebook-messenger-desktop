@@ -16,7 +16,6 @@
   const DEBUG =
     (window as Window & { __mdNotificationDebugLogging?: boolean })
       .__mdNotificationDebugLogging === true;
-  const notifications = new Map<number, any>();
   type PowerStateEvent = "suspend" | "resume" | "lock-screen" | "unlock-screen";
   let lastPowerState: {
     state: PowerStateEvent;
@@ -1427,21 +1426,6 @@
 
     const { type, data: eventData } = data as { type: string; data: any };
 
-    if (type === "notification-callback") {
-      const { callbackName, id } = eventData;
-      const notification = notifications.get(id);
-      if (!notification) return;
-
-      if (notification[callbackName]) {
-        notification[callbackName]();
-      }
-
-      if (callbackName === "onclose") {
-        notifications.delete(id);
-      }
-      return;
-    }
-
     if (type === "electron-power-state") {
       const state = eventData?.state as PowerStateEvent | undefined;
       if (!state) return;
@@ -1503,8 +1487,6 @@
   // Augmented Notification class that forwards to Electron
   const augmentedNotification = Object.assign(
     class {
-      private readonly _id: number;
-
       constructor(title: string, options?: NotificationOptions) {
         // Handle React props in title and body
         let { body } = options || {};
@@ -1515,9 +1497,6 @@
 
         const titleProperties = (title as any)?.props;
         title = titleProperties ? titleProperties.content?.[0] : title || "";
-
-        this._id = counter++;
-        notifications.set(this._id, this as any);
 
         // Diagnostics mode: Facebook's notifications are allowed to fire
         // only so their structure can be recorded. Never show them.
@@ -1532,7 +1511,7 @@
         }
 
         log("=== NATIVE NOTIFICATION INTERCEPTED ===", {
-          id: this._id,
+          id: counter++,
           title,
           body,
         });
@@ -2021,7 +2000,6 @@
 
   type SidebarThreadState = {
     preview: string;
-    unread: boolean;
     // Preview already announced or recorded as seen; cleared once read.
     // Kept when the row leaves the rendered list, so a virtualised row
     // that renders again is not announced twice.
@@ -2065,12 +2043,14 @@
     let unreadCount = 0;
     for (const { row } of readSidebarRows(sidebar)) {
       cancelSidebarCheck(row.threadKey);
+      if (!row.unread) {
+        sidebarThreads.delete(row.threadKey);
+        continue;
+      }
       sidebarThreads.set(row.threadKey, {
         preview: row.preview,
-        unread: row.unread,
-        announcedPreview: row.unread ? row.preview : null,
+        announcedPreview: row.preview,
       });
-      if (!row.unread) continue;
       unreadCount += 1;
       // The native path deduplicates against these records.
       recordNotification(row.threadKey, row.preview, {
@@ -2180,7 +2160,6 @@
     const markSeen = () => {
       sidebarThreads.set(threadKey, {
         preview: row.preview,
-        unread: true,
         announcedPreview: row.preview,
       });
     };
@@ -2235,7 +2214,6 @@
     cancelSidebarCheck(row.threadKey);
     sidebarThreads.set(row.threadKey, {
       preview: row.preview,
-      unread: true,
       announcedPreview: row.preview,
     });
   };
@@ -2247,11 +2225,7 @@
       const previous = sidebarThreads.get(row.threadKey);
       if (!row.unread) {
         cancelSidebarCheck(row.threadKey);
-        sidebarThreads.set(row.threadKey, {
-          preview: row.preview,
-          unread: false,
-          announcedPreview: null,
-        });
+        sidebarThreads.delete(row.threadKey);
         continue;
       }
 
@@ -2259,13 +2233,10 @@
         rememberMutedPreview(row);
         continue;
       }
-      const changed =
-        !previous || !previous.unread || previous.preview !== row.preview;
-      if (!changed) continue;
+      if (previous?.preview === row.preview) continue;
       const announcedPreview = previous?.announcedPreview ?? null;
       sidebarThreads.set(row.threadKey, {
         preview: row.preview,
-        unread: true,
         announcedPreview,
       });
       cancelSidebarCheck(row.threadKey);

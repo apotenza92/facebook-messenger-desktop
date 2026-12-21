@@ -26,6 +26,10 @@
 
 ### Changed
 
+- Reduce repeated layout scans when opening chats and media. Pause routine
+  layout checks while hidden and refresh when the window returns.
+- Skip Messenger notification scripts on the built-in login and offline pages.
+
 - Reduce idle CPU work on Windows and Linux by responding to menu bar size
   changes instead of polling window dimensions 20 times per second.
 
@@ -36,6 +40,9 @@
   makes release builds several minutes faster. Installers are about 0.3% larger.
 
 ### Fixed
+
+- Release discarded notifications and their listeners, and stop retaining
+  sidebar previews after chats are marked read (#105).
 
 - Keep Facebook's navigation bar hidden when large attachments and download
   controls appear in an ordinary chat (#120).

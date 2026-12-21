@@ -555,7 +555,7 @@ ipcRenderer.on(
     process.platform === "darwin" ||
     process.platform === "win32" ||
     process.platform === "linux";
-  if (!isDesktop) return;
+  if (!isDesktop || location.protocol === "data:") return;
 
   const STYLE_ID = "md-fb-messages-viewport-fix-style";
   const ACTIVE_CLASS = "md-fb-messages-viewport-fix";
@@ -976,7 +976,7 @@ ipcRenderer.on(
     reason: string;
     extra?: Record<string, unknown>;
   } | null => {
-    if (!isMediaRoute() || !isAriaVisible(anchor)) {
+    if (!isAriaVisible(anchor)) {
       return null;
     }
 
@@ -1109,10 +1109,6 @@ ipcRenderer.on(
   };
 
   const bindMediaHeaderExternalAnchors = (): void => {
-    if (!isMediaRoute()) {
-      return;
-    }
-
     for (const candidate of Array.from(document.querySelectorAll("a[href]"))) {
       if (!(candidate instanceof HTMLAnchorElement)) {
         continue;
@@ -1127,6 +1123,7 @@ ipcRenderer.on(
       }
 
       const handler = (event: Event): void => {
+        if (!isMediaRoute()) return;
         const binding = resolveMediaHeaderExternalBinding(candidate);
         if (!binding) {
           return;
@@ -1162,10 +1159,6 @@ ipcRenderer.on(
   const resolveMediaDownloadActionAtPoint = (
     point: Pick<MouseEvent, "clientX" | "clientY">,
   ): { href: string; label: string } | null => {
-    if (!isMediaRoute()) {
-      return null;
-    }
-
     const selector = mediaDownloadSelectors.join(", ");
     const candidates = Array.from(
       document.querySelectorAll(selector),
@@ -1209,7 +1202,10 @@ ipcRenderer.on(
   };
 
   const handleDocumentNavigationEvent = (event: MouseEvent): void => {
-      const mediaDownloadAction = resolveMediaDownloadActionAtPoint(event);
+      const media = isMediaRoute();
+      const mediaDownloadAction = media
+        ? resolveMediaDownloadActionAtPoint(event)
+        : null;
       if (mediaDownloadAction) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -1220,7 +1216,7 @@ ipcRenderer.on(
         return;
       }
 
-      const mediaToggleKind = isMediaRoute()
+      const mediaToggleKind = media
         ? getMediaHeaderToggleKind(event.target)
         : null;
       if (mediaToggleKind) {
@@ -1287,7 +1283,7 @@ ipcRenderer.on(
         return;
       }
 
-      if (isMediaRoute()) {
+      if (media) {
         const label = extractInteractiveLabel(anchor);
         if (isMediaHeaderFacebookButton(anchor)) {
           event.preventDefault();
@@ -1532,18 +1528,21 @@ ipcRenderer.on(
       path,
     );
 
-  const collectMediaOverlaySignals = (): MediaOverlaySignals => {
+  const getDismissActions = () =>
+    getTopAnchoredActions(dismissActionSelectors.join(", "), -160, 260);
+
+  const collectMediaOverlaySignals = (
+    dismissActions = getDismissActions(),
+  ): MediaOverlaySignals => {
     const path = window.location.pathname.toLowerCase();
     const modeFromPath = resolveViewportMode({
       urlPath: path,
     });
 
-    const dismissSelector = dismissActionSelectors.join(", ");
     const downloadSelector = mediaDownloadSelectors.join(", ");
     const shareSelector = mediaShareSelectors.join(", ");
     const navigationSelector = mediaNavigationSelectors.join(", ");
 
-    const dismissActions = getTopAnchoredActions(dismissSelector, -160, 260);
     const dismissCount = dismissActions.length;
     const downloadActions = getTopAnchoredActions(downloadSelector, -160, 260, 0.35);
     const downloadCount = downloadActions.length;
@@ -1654,14 +1653,20 @@ ipcRenderer.on(
 
     if (!isFacebookHost()) return false;
 
-    // Incoming-call overlays can resemble media overlays (dim backdrop + top actions).
-    // Never treat them as media mode, or we can hide/move call controls.
-    if (incomingCallOverlayHintActive || detectIncomingCallOverlayVisible()) {
+    // Ordinary chats have no viewer dismiss control. Avoid scanning every
+    // attachment and call control unless the page could contain a viewer.
+    const dismissActions = getDismissActions();
+    if (
+      !dismissActions.length &&
+      resolveViewportMode({ urlPath: window.location.pathname }) !== "media"
+    ) {
       return false;
     }
-
-    const signals = collectMediaOverlaySignals();
-    return evaluateMediaOverlayVisible(signals);
+    if (!evaluateMediaOverlayVisible(collectMediaOverlaySignals(dismissActions))) {
+      return false;
+    }
+    // Call overlays can look like viewers. Keep their controls in place.
+    return !incomingCallOverlayHintActive && !detectIncomingCallOverlayVisible();
   };
 
   const normalizeLabelText = (value: string | null | undefined): string =>
@@ -2841,18 +2846,11 @@ ipcRenderer.on(
       return state;
     };
 
-  const detectMarketplaceThreadUiVisible = (): boolean =>
-    collectMarketplaceThreadDebugState().marketplaceThreadVisible;
-
-  const resolveMode = (
-    marketplaceThreadState?: MarketplaceThreadDebugState,
-  ): MessagesViewportMode =>
+  // Marketplace state affects cropping, not whether a route is a viewer.
+  const resolveMode = (): MessagesViewportMode =>
     resolveViewportMode({
       urlPath: window.location.pathname,
       mediaOverlayVisible: mediaOverlayVisible || detectMediaOverlayVisible(),
-      marketplaceThreadVisible:
-        marketplaceThreadState?.marketplaceThreadVisible ??
-        detectMarketplaceThreadUiVisible(),
     });
 
   const extractInteractiveLabel = (target: EventTarget | null): string => {
@@ -3249,6 +3247,7 @@ ipcRenderer.on(
   };
 
   const maybeSendHeaderSuppressionDebug = (reason: string): void => {
+    if (!rendererDebugFlags.mediaOverlay) return;
     const signature = JSON.stringify(lastHeaderSuppressionState);
     if (signature === lastHeaderSuppressionDebugSignature) {
       return;
@@ -3527,11 +3526,9 @@ ipcRenderer.on(
   };
 
   const applyFacebookHeaderSuppression = (
-    marketplaceThreadState?: MarketplaceThreadDebugState,
+    currentMarketplaceThreadState: MarketplaceThreadDebugState,
+    routeKind: MessagesViewportMode,
   ): void => {
-    const currentMarketplaceThreadState =
-      marketplaceThreadState ?? collectMarketplaceThreadDebugState();
-    const routeKind = resolveMode(currentMarketplaceThreadState);
     const previousSnapshot = getStickyHeaderSuppressionSnapshot(
       lastAppliedHeaderSuppressionSnapshot,
     );
@@ -3841,13 +3838,15 @@ ipcRenderer.on(
 
   const handleRendererInteractionEvent = (event: Event): void => {
     const label = extractInteractiveLabel(event.target);
-    const subviewStateForInteraction = collectMarketplaceThreadDebugState();
-    const topLeftSubviewBackClick =
+    const topLeft =
       event instanceof MouseEvent &&
       event.clientX <= 96 &&
-      event.clientY <= 140 &&
-      subviewStateForInteraction.messengerThreadSubviewVisible === true;
-    if (topLeftSubviewBackClick) {
+      event.clientY <= 140;
+    const backLabel = /\b(back|go back|back to previous page)\b/i.test(label);
+    const inSubview =
+      (topLeft || backLabel) &&
+      collectMarketplaceThreadDebugState().messengerThreadSubviewVisible === true;
+    if (topLeft && inSubview) {
       const eventTargetIsBackControl =
         event.target instanceof Element &&
         isMessengerThreadSubviewBackHint(getInteractiveNodeHint(event.target));
@@ -3875,10 +3874,7 @@ ipcRenderer.on(
     }
     if (!label) return;
 
-    const backFromMessengerSubview =
-      /\b(back|go back|back to previous page)\b/i.test(label) &&
-      subviewStateForInteraction.messengerThreadSubviewVisible === true;
-    if (backFromMessengerSubview && event.type === "click") {
+    if (backLabel && inSubview && event.type === "click") {
       scheduleMessengerThreadSubviewBackRecovery();
     }
 
@@ -3963,6 +3959,7 @@ ipcRenderer.on(
 
     lastSentViewportState = viewportState;
     ipcRenderer.send("messages-viewport-state", viewportState);
+    if (!rendererDebugFlags.mediaOverlay) return;
     sendMediaOverlayDebug("viewport-state-send", {
       force,
       sentVisible: mediaOverlayVisible,
@@ -4056,18 +4053,20 @@ ipcRenderer.on(
       scheduleViewportStateSend(true);
       scheduleViewportRecovery("messenger-thread-subview-exit");
     }
-    const marketplaceThreadDebugSignature = JSON.stringify(
-      marketplaceThreadState,
-    );
-    if (marketplaceThreadDebugSignature !== lastMarketplaceThreadDebugSignature) {
-      lastMarketplaceThreadDebugSignature = marketplaceThreadDebugSignature;
-      sendMediaOverlayDebug("marketplace-thread-state-change", {
-        force: true,
+    if (rendererDebugFlags.mediaOverlay) {
+      const marketplaceThreadDebugSignature = JSON.stringify(
         marketplaceThreadState,
-      });
+      );
+      if (marketplaceThreadDebugSignature !== lastMarketplaceThreadDebugSignature) {
+        lastMarketplaceThreadDebugSignature = marketplaceThreadDebugSignature;
+        sendMediaOverlayDebug("marketplace-thread-state-change", {
+          force: true,
+          marketplaceThreadState,
+        });
+      }
     }
 
-    const mode = resolveMode(marketplaceThreadState);
+    const mode = resolveMode();
     if (mode !== lastViewportMode) {
       const previousMode = lastViewportMode;
       lastViewportMode = mode;
@@ -4119,8 +4118,8 @@ ipcRenderer.on(
       }
     }
 
-    applyFacebookHeaderSuppression(marketplaceThreadState);
-    bindMediaHeaderExternalAnchors();
+    applyFacebookHeaderSuppression(marketplaceThreadState, mode);
+    if (mode === "media") bindMediaHeaderExternalAnchors();
   };
 
   const applyComputedMediaOverlayVisibility = (
@@ -4192,6 +4191,9 @@ ipcRenderer.on(
   const startObservers = (): void => {
     if (!document.body) return;
     const observer = new MutationObserver(() => {
+      // Visibility recovery recomputes the layout. Calls and badges have
+      // independent observers and must keep working in the background.
+      if (document.hidden && !incomingCallOverlayHintActive) return;
       if (isComposerInteractionPauseActive()) {
         scheduleComposerInteractionRecovery();
         return;
@@ -4361,7 +4363,7 @@ ipcRenderer.on(
   }
 
   let lastUrl = window.location.href;
-  window.setInterval(() => {
+  ipcRenderer.on("route-changed", () => {
     const currentUrl = window.location.href;
     if (currentUrl !== lastUrl) {
       const previousUrl = lastUrl;
@@ -4375,7 +4377,7 @@ ipcRenderer.on(
       scheduleApply();
       scheduleViewportStateSend(true);
     }
-  }, 300);
+  });
 
   window.addEventListener("pageshow", () => {
     sendMediaOverlayDebug("pageshow", { force: true });
@@ -5203,6 +5205,7 @@ ipcRenderer.on(
   }
 
   function startMonitoring() {
+    if (location.protocol === "data:") return;
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", () => {
         setTimeout(monitorUnreadCount, 100);

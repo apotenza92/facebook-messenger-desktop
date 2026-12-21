@@ -5786,7 +5786,8 @@ function createWindow(source: string = "unknown"): void {
     }
 
     try {
-      if (contentView) {
+      // Local login and offline documents never receive Messenger events.
+      if (contentView && isFacebookOrMessengerUrl(currentUrl)) {
         await injectNotificationScripts(contentView.webContents);
       }
     } catch (error) {
