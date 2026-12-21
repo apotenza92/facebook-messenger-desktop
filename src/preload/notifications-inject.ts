@@ -1176,7 +1176,7 @@
 
   // Row state comes from the shared locale-free reader (sidebar-row-signals).
   type SidebarRowSignals = {
-    readSidebarRow: (row: Element) => {
+    readSidebarRow: (row: Element, expectedThreadKey?: string) => {
       threadKey: string;
       title: string;
       preview: string;
@@ -2007,14 +2007,9 @@
   // This accounts for Messenger batching old notification delivery on load
   const NATIVE_NOTIFICATION_SUPPRESS_MS = 8000;
   const RESUME_SETTLING_MS = 8000;
-  // Messenger can show a new preview a moment before it applies the read
-  // state (a reply from another device, or a message already read
-  // elsewhere after wake). Waiting lets that state arrive first.
-  const SIDEBAR_SETTLE_MS = 1500;
-  // A row can become unread before Messenger loads its mute icon (#105).
-  // Allow extra time for an unknown row or a disappearing mute icon, while
-  // keeping ordinary messages in known unmuted conversations responsive.
-  const MUTE_ICON_SETTLE_MS = 5000;
+  // Even a previously visible row can lose its mute icon during a redraw.
+  // Give each new preview time to receive both read and mute state (#105).
+  const SIDEBAR_SETTLE_MS = 5000;
   // Hidden pages run timers about once a minute, so only a much longer gap
   // means the computer slept (including Modern Standby, which may not emit
   // a resume event).
@@ -2027,7 +2022,6 @@
   type SidebarThreadState = {
     preview: string;
     unread: boolean;
-    muted: boolean;
     // Preview already announced or recorded as seen; cleared once read.
     // Kept when the row leaves the rendered list, so a virtualised row
     // that renders again is not announced twice.
@@ -2040,17 +2034,21 @@
 
   const readSidebarRows = (
     sidebar: Element,
+    expectedThreadKey?: string,
   ): Array<{ element: Element; row: SidebarRow }> => {
     const signals = getSidebarRowSignals();
     if (!signals) return [];
     const seen = new Set<string>();
     const rows: Array<{ element: Element; row: SidebarRow }> = [];
-    sidebar.querySelectorAll(selectors.conversationRow).forEach((element) => {
-      const row = signals.readSidebarRow(element);
-      if (!row || seen.has(row.threadKey)) return;
-      seen.add(row.threadKey);
+    const elements = sidebar.querySelectorAll(selectors.conversationRow);
+    for (let i = 0; i < elements.length; i++) {
+      const element = elements[i];
+      const row = signals.readSidebarRow(element, expectedThreadKey);
+      if (!row || seen.has(row.threadKey)) continue;
       rows.push({ element, row });
-    });
+      if (expectedThreadKey) break;
+      seen.add(row.threadKey);
+    }
     return rows;
   };
 
@@ -2070,7 +2068,6 @@
       sidebarThreads.set(row.threadKey, {
         preview: row.preview,
         unread: row.unread,
-        muted: row.muted,
         announcedPreview: row.unread ? row.preview : null,
       });
       if (!row.unread) continue;
@@ -2148,7 +2145,7 @@
 
     const sidebar = findSidebarElement() || currentSidebarElement;
     const entry = sidebar
-      ? readSidebarRows(sidebar).find(({ row }) => row.threadKey === threadKey)
+      ? readSidebarRows(sidebar, threadKey)[0]
       : undefined;
     if (!entry) {
       log("Sidebar notification skipped - row no longer listed", {
@@ -2174,13 +2171,16 @@
       });
       return;
     }
-    if (state?.announcedPreview === row.preview) return;
+    // The DOM may have changed inside the scan debounce window. Never
+    // deliver a newer preview on the previous preview's timer.
+    if (state?.preview !== row.preview || state.announcedPreview === row.preview) {
+      return;
+    }
 
     const markSeen = () => {
       sidebarThreads.set(threadKey, {
         preview: row.preview,
         unread: true,
-        muted: row.muted,
         announcedPreview: row.preview,
       });
     };
@@ -2236,7 +2236,6 @@
     sidebarThreads.set(row.threadKey, {
       preview: row.preview,
       unread: true,
-      muted: true,
       announcedPreview: row.preview,
     });
   };
@@ -2251,7 +2250,6 @@
         sidebarThreads.set(row.threadKey, {
           preview: row.preview,
           unread: false,
-          muted: row.muted,
           announcedPreview: null,
         });
         continue;
@@ -2263,28 +2261,21 @@
       }
       const changed =
         !previous || !previous.unread || previous.preview !== row.preview;
+      if (!changed) continue;
       const announcedPreview = previous?.announcedPreview ?? null;
       sidebarThreads.set(row.threadKey, {
         preview: row.preview,
         unread: true,
-        muted: row.muted,
         announcedPreview,
       });
-      if (
-        !changed ||
-        row.preview === announcedPreview ||
-        pendingSidebarChecks.has(row.threadKey)
-      ) {
-        continue;
-      }
+      cancelSidebarCheck(row.threadKey);
+      if (row.preview === announcedPreview) continue;
 
       pendingSidebarChecks.set(
         row.threadKey,
         window.setTimeout(
           () => checkSidebarThread(row.threadKey),
-          !previous || previous.muted
-            ? MUTE_ICON_SETTLE_MS
-            : SIDEBAR_SETTLE_MS,
+          SIDEBAR_SETTLE_MS,
         ),
       );
     }

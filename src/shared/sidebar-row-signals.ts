@@ -102,11 +102,14 @@ const readTextWithImages = (element: Element): string => {
   return normalizeSpace(text);
 };
 
-export function isSidebarRowUnread(row: Element): boolean {
-  const [title, preview] = rowTextElements(row);
+function hasUnreadWeight([title, preview]: Element[]): boolean {
   return [title, preview].some(
     (element) => element && readFontWeight(element) >= UNREAD_FONT_WEIGHT,
   );
+}
+
+export function isSidebarRowUnread(row: Element): boolean {
+  return hasUnreadWeight(rowTextElements(row));
 }
 
 export function isSidebarRowMuted(row: Element): boolean {
@@ -186,14 +189,20 @@ export function isSidebarTimeLabelStale(label: string | null): boolean {
   return value !== null && value >= 2;
 }
 
-export function readSidebarRow(row: Element): SidebarRowSnapshot | null {
+export function readSidebarRow(
+  row: Element,
+  expectedThreadKey?: string,
+): SidebarRowSnapshot | null {
   const link = findSidebarRowLink(row);
   const threadKey = link
     ? normalizeSidebarThreadKey(link.getAttribute("href") || "")
     : null;
-  if (!threadKey) return null;
+  if (!threadKey || (expectedThreadKey && expectedThreadKey !== threadKey)) {
+    return null;
+  }
 
-  const [titleElement, previewElement] = rowTextElements(row);
+  const texts = rowTextElements(row);
+  const [titleElement, previewElement] = texts;
   if (!titleElement) return null;
 
   const timeLabel = readTimeLabel(row, previewElement);
@@ -201,7 +210,7 @@ export function readSidebarRow(row: Element): SidebarRowSnapshot | null {
     threadKey,
     title: readTextWithImages(titleElement),
     preview: previewElement ? readTextWithImages(previewElement) : "",
-    unread: isSidebarRowUnread(row),
+    unread: hasUnreadWeight(texts),
     muted: isSidebarRowMuted(row),
     timeLabel,
     stale: isSidebarTimeLabelStale(timeLabel),

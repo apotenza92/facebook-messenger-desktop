@@ -517,7 +517,7 @@ const SCENARIOS = [
     steps: async (d) => {
       await incoming(d, thread(1002), "Tester B", "are you free tonight?");
       // Let the sidebar engine's settle delay pass so its send comes first.
-      await d.run(2 * SECOND);
+      await d.run(5 * SECOND);
       await d.facebookNotify("Tester B", {
         body: "are you free tonight?",
         tag: threadId(1002),
@@ -712,13 +712,19 @@ const SCENARIOS = [
     },
     expect: [],
   },
-  ...[true, false].map((listed) => ({
-    id: listed ? "muted-icon-rerender" : "muted-icon-late",
+  ...["rerender", "late", "known", "read-redraw"].map((variant) => ({
+    id: `muted-icon-${variant}`,
     description: "a delayed mute icon suppresses an unread group alert (#105)",
-    initialRows: listed
-      ? [...readList().slice(0, 2), { ...readList()[2], muted: true }]
-      : readList().slice(0, 2),
+    initialRows: variant === "late"
+      ? readList().slice(0, 2)
+      : variant === "known"
+        ? readList()
+        : [...readList().slice(0, 2), { ...readList()[2], muted: true }],
     steps: async (d) => {
+      if (variant === "read-redraw") {
+        await d.replace(readList()[2]);
+        await d.run(SECOND);
+      }
       const row = {
         ...readList()[2],
         body: "Tester D: lunch today?",
@@ -732,6 +738,61 @@ const SCENARIOS = [
     },
     expect: [],
   })),
+  ...[1300, 4800, 5050].map((delay) => ({
+    id: `preview-race-${delay}`,
+    description: "a replacement preview read shortly afterwards stays silent (#105)",
+    steps: async (d) => {
+      const row = { ...readList()[2], time: "now", unread: true };
+      await d.replace({ ...row, body: "first" });
+      await d.run(delay);
+      await d.replace({ ...row, body: "second" });
+      await d.run(500);
+      await d.replace({ ...row, body: "second", unread: false });
+      await d.run(6 * SECOND);
+    },
+    expect: [],
+  })),
+  {
+    id: "replacement-still-unread",
+    description: "a replacement that remains unread notifies once after settling",
+    steps: async (d) => {
+      const row = { ...readList()[2], time: "now", unread: true };
+      await d.replace({ ...row, body: "first" });
+      await d.run(1300);
+      await d.replace({ ...row, body: "second" });
+      await d.run(6 * SECOND);
+    },
+    expect: [{ title: "Group C", body: "second" }],
+  },
+  {
+    id: "single-preview-recheck",
+    description: "settling one alert does not reread unrelated sidebar previews",
+    initialRows: [
+      ...readList(),
+      ...Array.from({ length: 47 }, (_, i) => ({
+        ...readList()[0],
+        href: thread(2000 + i),
+      })),
+    ],
+    steps: async (d) => {
+      await incoming(d, thread(1002), "Tester B", "still there?");
+      // Count layout reads after the initial mutation scan has completed.
+      await d.page.evaluate(() => {
+        const original = window.getComputedStyle;
+        window.__titleReads = 0;
+        window.getComputedStyle = function (element, ...args) {
+          if (element.classList.contains("title")) window.__titleReads++;
+          return original.call(this, element, ...args);
+        };
+      });
+      await d.run(5 * SECOND);
+    },
+    expect: [{ title: "Tester B", body: "still there?" }],
+    check: async (d) => {
+      const reads = await d.page.evaluate(() => window.__titleReads);
+      return reads > 1 ? `read ${reads} chat title styles for one alert` : null;
+    },
+  },
   {
     id: "new-unmuted-conversation",
     description: "a newly listed unmuted conversation still notifies once",

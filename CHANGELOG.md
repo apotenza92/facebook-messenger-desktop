@@ -26,6 +26,9 @@
 
 ### Changed
 
+- Reduce sidebar work by checking only the affected chat’s preview and read
+  status when a notification is due.
+
 - Build Windows installers with normal instead of maximum compression, which
   makes release builds several minutes faster. Installers are about 0.3% larger.
 
@@ -36,9 +39,10 @@
 - Skip sidebar alerts for previews labelled “Draft:” or “You:” while the chat
   still appears unread. Incoming messages such as “You free tonight?” still
   notify (#105).
-- Give Messenger up to five seconds to load the mute icon for newly listed
-  or previously muted chats. Keep the alert silent even if the icon appears
-  for only one frame before the chat list redraws (#105).
+- Wait five seconds after the latest sidebar preview changes so Messenger
+  can finish loading mute icons and read status, even in existing chats.
+  Remember mute icons that disappear during a redraw and skip alerts for
+  messages read during the wait (#105).
 
 - Stop offering to move the app into Applications when macOS runs it from a
   temporary App Translocation copy, which happens when a downloaded app was
