@@ -3,12 +3,19 @@
 // Both run in parallel for maximum reliability regardless of window size
 
 ((window, notification) => {
+  const page = window as Window & {
+    __messengerDesktopInjected?: boolean;
+    __mdNotificationDecisionPolicy?: NotificationDecisionPolicyApi;
+    __mdNotificationTextPolicy?: {
+      normalizeNotificationImageAltText(value?: string | null): string;
+    };
+  };
   // Prevent double injection
-  if ((window as any).__messengerDesktopInjected) {
+  if (page.__messengerDesktopInjected) {
     console.log("[Notif Dual] Already injected, skipping");
     return;
   }
-  (window as any).__messengerDesktopInjected = true;
+  page.__messengerDesktopInjected = true;
 
   // Set by the main process before injection: on for dev/beta builds or
   // when MESSENGER_NOTIFICATION_DEBUG is set, off for stable builds so
@@ -327,7 +334,7 @@
     (window as Window & { __mdNotificationProbe?: NotificationProbeHooks })
       .__mdNotificationProbe;
 
-  const log = (message: string, payload?: any) => {
+  const log = (message: string, payload?: unknown) => {
     if (!DEBUG) return;
     try {
       console.log(`[Notif Dual] ${message}`, payload || "");
@@ -609,7 +616,7 @@
 
   const getNotificationDecisionPolicy =
     (): NotificationDecisionPolicyApi | null => {
-      const policy = (window as any).__mdNotificationDecisionPolicy;
+      const policy = page.__mdNotificationDecisionPolicy;
       if (
         policy &&
         typeof policy.resolveNativeNotificationTarget === "function" &&
@@ -1063,7 +1070,7 @@
   const normalizeNotificationImageAltText = (
     value: string | null | undefined,
   ): string => {
-    const policy = (window as any).__mdNotificationTextPolicy;
+    const policy = page.__mdNotificationTextPolicy;
     if (typeof policy?.normalizeNotificationImageAltText === "function") {
       return policy.normalizeNotificationImageAltText(value);
     }
@@ -1141,9 +1148,12 @@
       /* diagnostics must not break the page */
     }
 
-    if ((window as any).__electronNotificationBridge) {
+    const bridgeWindow = window as Window & {
+      __electronNotificationBridge?: (data: typeof notificationData) => void;
+    };
+    if (bridgeWindow.__electronNotificationBridge) {
       try {
-        (window as any).__electronNotificationBridge(notificationData);
+        bridgeWindow.__electronNotificationBridge(notificationData);
         log("Notification sent via bridge");
       } catch (err) {
         log("Bridge call failed", { error: String(err) });
@@ -1424,10 +1434,13 @@
     const { data } = event;
     if (!data || typeof data !== "object") return;
 
-    const { type, data: eventData } = data as { type: string; data: any };
+    const { type, data: eventData } = data as {
+      type: string;
+      data?: { state?: PowerStateEvent; timestamp?: number };
+    };
 
     if (type === "electron-power-state") {
-      const state = eventData?.state as PowerStateEvent | undefined;
+      const state = eventData?.state;
       if (!state) return;
       lastPowerState = {
         state,
@@ -1484,19 +1497,23 @@
 
   let counter = 1;
 
+  type ReactText = { props?: { content?: string[] } };
+
   // Augmented Notification class that forwards to Electron
   const augmentedNotification = Object.assign(
     class {
+      declare listeners?: Map<string, EventListener[]>;
+
       constructor(title: string, options?: NotificationOptions) {
         // Handle React props in title and body
         let { body } = options || {};
-        const bodyProperties = (body as any)?.props;
+        const bodyProperties = (body as string & ReactText)?.props;
         body = bodyProperties
           ? bodyProperties.content?.[0]
           : options?.body || "";
 
-        const titleProperties = (title as any)?.props;
-        title = titleProperties ? titleProperties.content?.[0] : title || "";
+        const titleProperties = (title as string & ReactText)?.props;
+        title = titleProperties ? (titleProperties.content?.[0] ?? "") : title || "";
 
         // Diagnostics mode: Facebook's notifications are allowed to fire
         // only so their structure can be recorded. Never show them.
@@ -1930,18 +1947,15 @@
           /* diagnostics must not break the page */
         }
         if (!listener) return;
-        if (!(this as any).listeners) {
-          (this as any).listeners = new Map();
-        }
-        if (!(this as any).listeners.has(event)) {
-          (this as any).listeners.set(event, []);
-        }
-        (this as any).listeners.get(event).push(listener);
+        this.listeners ??= new Map();
+        const listeners = this.listeners.get(event);
+        if (listeners) listeners.push(listener);
+        else this.listeners.set(event, [listener]);
       }
 
       removeEventListener(event: string, listener: EventListener | null): void {
-        if (!listener || !(this as any).listeners) return;
-        const listeners = (this as any).listeners.get(event);
+        if (!listener || !this.listeners) return;
+        const listeners = this.listeners.get(event);
         if (listeners) {
           const index = listeners.indexOf(listener);
           if (index > -1) {
@@ -2489,7 +2503,9 @@
     if (
       registrationPrototype &&
       typeof originalShowNotification === "function" &&
-      !(registrationPrototype as any).__mdShowNotificationWrapped
+      !(registrationPrototype as ServiceWorkerRegistration & {
+        __mdShowNotificationWrapped?: boolean;
+      }).__mdShowNotificationWrapped
     ) {
       Object.defineProperty(
         registrationPrototype,

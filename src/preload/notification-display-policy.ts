@@ -233,7 +233,8 @@ const notificationDisplayPolicy = {
   formatQuickSwitcherContact,
 };
 
-(globalThis as any).__mdNotificationDisplayPolicy = notificationDisplayPolicy;
+(globalThis as typeof globalThis & { __mdNotificationDisplayPolicy?: typeof notificationDisplayPolicy })
+  .__mdNotificationDisplayPolicy = notificationDisplayPolicy;
 
 try {
   if (typeof module !== "undefined" && module?.exports) {

@@ -5,11 +5,15 @@
  */
 
 (() => {
+  const callWindow = window as Window & {
+    __callWindowInjected?: boolean;
+    __stopAllMediaTracks?: (reason: string) => void;
+  };
   // Prevent double injection
-  if ((window as any).__callWindowInjected) {
+  if (callWindow.__callWindowInjected) {
     return;
   }
-  (window as any).__callWindowInjected = true;
+  callWindow.__callWindowInjected = true;
 
   // Track streams we capture via RTCPeerConnection interception
   const activeStreams = new Set<MediaStream>();
@@ -197,7 +201,7 @@
    */
   const OriginalRTCPeerConnection = window.RTCPeerConnection;
 
-  (window as any).RTCPeerConnection = function (config?: RTCConfiguration) {
+  window.RTCPeerConnection = function (config?: RTCConfiguration) {
     const pc = new OriginalRTCPeerConnection(config);
     activePeerConnections.add(pc);
 
@@ -233,8 +237,8 @@
     });
 
     return pc;
-  };
-  (window as any).RTCPeerConnection.prototype =
+  } as unknown as typeof RTCPeerConnection;
+  window.RTCPeerConnection.prototype =
     OriginalRTCPeerConnection.prototype;
 
   /**
@@ -297,7 +301,7 @@
   }
 
   // Expose cleanup function globally
-  (window as any).__stopAllMediaTracks = stopAllMediaTracks;
+  callWindow.__stopAllMediaTracks = stopAllMediaTracks;
 
   /**
    * Detect call ended via DOM observation

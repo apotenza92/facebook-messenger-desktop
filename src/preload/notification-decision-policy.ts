@@ -1524,7 +1524,8 @@ const policyApi: NotificationDecisionPolicyApi = {
   classifyMutationMuteStateRecheckReason,
 };
 
-(globalThis as any).__mdNotificationDecisionPolicy = policyApi;
+(globalThis as typeof globalThis & { __mdNotificationDecisionPolicy?: typeof policyApi })
+  .__mdNotificationDecisionPolicy = policyApi;
 
 try {
   if (typeof module !== "undefined" && module?.exports) {

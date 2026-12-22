@@ -47,7 +47,8 @@ const notificationTextPolicy = {
   normalizeNotificationImageAltText,
 };
 
-(globalThis as any).__mdNotificationTextPolicy = notificationTextPolicy;
+(globalThis as typeof globalThis & { __mdNotificationTextPolicy?: typeof notificationTextPolicy })
+  .__mdNotificationTextPolicy = notificationTextPolicy;
 
 try {
   if (typeof module !== "undefined" && module?.exports) {

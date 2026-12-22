@@ -11,8 +11,11 @@ function triggerCleanup(reason: string): void {
   console.log(`[Call Window Preload] Cleanup triggered: ${reason}`);
 
   // Call the cleanup function exposed by the injected script
-  if (typeof (window as any).__stopAllMediaTracks === "function") {
-    (window as any).__stopAllMediaTracks(reason);
+  const callWindow = window as Window & {
+    __stopAllMediaTracks?: (reason: string) => void;
+  };
+  if (typeof callWindow.__stopAllMediaTracks === "function") {
+    callWindow.__stopAllMediaTracks(reason);
   } else {
     console.log("[Call Window Preload] Injected cleanup not available yet");
   }

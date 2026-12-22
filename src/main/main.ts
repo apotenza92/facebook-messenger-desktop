@@ -7816,7 +7816,7 @@ function createApplicationMenu(): void {
           console.warn("[AutoUpdater] manual check failed", err);
 
           const errMsg = err instanceof Error ? err.message : String(err);
-          const errCode = (err as any)?.code;
+          const errCode = (err as NodeJS.ErrnoException | null)?.code;
 
           // Check for network-related errors
           const isNetworkError =
