@@ -114,7 +114,10 @@ import {
   createTufVerifiedUpdateFeed,
   type TufVerifiedUpdateFeed,
 } from "./tuf-update-feed";
-import { reconcileContentViewBounds } from "./content-view-layout";
+import {
+  observeContentViewBounds,
+  reconcileContentViewBounds,
+} from "./content-view-layout";
 
 type ReleaseContract = {
   feedUrl: string;
@@ -262,10 +265,9 @@ const INCOMING_CALL_FIRST_TOAST_CALLER_GRACE_MS = 6_000;
 type MenuBarMode = "always" | "hover" | "never";
 let menuBarMode: MenuBarMode = "always"; // Track menu bar visibility mode
 let menuBarHoverInterval: NodeJS.Timeout | null = null; // Interval for checking cursor position
-let contentViewBoundsMonitorInterval: NodeJS.Timeout | null = null;
+let detachContentViewBoundsObserver: (() => void) | null = null;
 let debugLogExportUiActive = false;
 const MENU_BAR_HOVER_ZONE = 30; // Pixels from top of window to trigger menu bar show
-const CONTENT_VIEW_BOUNDS_MONITOR_INTERVAL_MS = 50;
 const OFFLINE_PAGE_MARKER = "#md-offline";
 const DEFAULT_MESSAGES_TOP_CROP = 56;
 const MIN_MESSAGES_TOP_CROP = 56;
@@ -4817,7 +4819,12 @@ function createWindow(source: string = "unknown"): void {
   });
   contentView.setAutoResize({ width: true, height: true });
   applyContentViewBounds();
-  startContentViewBoundsMonitoring();
+  if (!isMac) {
+    detachContentViewBoundsObserver = observeContentViewBounds(
+      mainWindow.contentView,
+      applyContentViewBounds,
+    );
+  }
 
   // Set up permission handler on content view's session
   contentView.webContents.session.setPermissionRequestHandler(
@@ -5779,7 +5786,8 @@ function createWindow(source: string = "unknown"): void {
     }
 
     try {
-      if (contentView) {
+      // Local login and offline documents never receive Messenger events.
+      if (contentView && isFacebookOrMessengerUrl(currentUrl)) {
         await injectNotificationScripts(contentView.webContents);
       }
     } catch (error) {
@@ -7654,29 +7662,9 @@ function setMainWindowMenuBarVisibility(visible: boolean): void {
   setImmediate(() => applyContentViewBoundsHandler?.());
 }
 
-function startContentViewBoundsMonitoring(): void {
-  if (
-    process.platform === "darwin" ||
-    contentViewBoundsMonitorInterval !== null
-  ) {
-    return;
-  }
-
-  contentViewBoundsMonitorInterval = setInterval(() => {
-    if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) {
-      return;
-    }
-
-    applyContentViewBoundsHandler?.();
-  }, CONTENT_VIEW_BOUNDS_MONITOR_INTERVAL_MS);
-  contentViewBoundsMonitorInterval.unref();
-}
-
 function stopContentViewBoundsMonitoring(): void {
-  if (contentViewBoundsMonitorInterval !== null) {
-    clearInterval(contentViewBoundsMonitorInterval);
-    contentViewBoundsMonitorInterval = null;
-  }
+  detachContentViewBoundsObserver?.();
+  detachContentViewBoundsObserver = null;
 }
 
 // Start polling cursor position to show menu bar on hover (Windows/Linux only)

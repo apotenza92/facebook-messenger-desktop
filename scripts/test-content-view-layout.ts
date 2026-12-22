@@ -1,6 +1,8 @@
+import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import {
   getContentViewBounds,
+  observeContentViewBounds,
   reconcileContentViewBounds,
   type ContentViewBounds,
 } from "../src/main/content-view-layout";
@@ -16,9 +18,14 @@ function assertEqual<T>(actual: T, expected: T, message: string): void {
 function run(): void {
   const mainSource = readFileSync("src/main/main.ts", "utf8");
 
-  if (!mainSource.includes("contentViewBoundsMonitorInterval.unref();")) {
+  if (
+    mainSource.includes("contentViewBoundsMonitorInterval") ||
+    !/observeContentViewBounds\(\s*mainWindow\.contentView,\s*applyContentViewBounds/.test(
+      mainSource,
+    )
+  ) {
     throw new Error(
-      "The content-view monitor must not keep Electron alive during an updater restart",
+      "The content-view monitor must not poll while idle or keep Electron alive during an updater restart",
     );
   }
   if (
@@ -52,11 +59,26 @@ function run(): void {
     },
   };
 
+  const root = new EventEmitter();
+  let checks = 0;
+  const detach = observeContentViewBounds(root, () => {
+    checks++;
+    assertEqual(
+      reconcileContentViewBounds(target, { width: 900, height: 625 }, 56),
+      true,
+      "A menu hide that grows the client area without a window resize event should reconcile the view",
+    );
+  });
+  assertEqual(checks, 0, "An idle window should not schedule layout checks");
+  root.emit("bounds-changed");
   assertEqual(
-    reconcileContentViewBounds(target, { width: 900, height: 625 }, 56),
-    true,
-    "A menu hide that grows the client area without a window resize event should reconcile the view",
+    checks,
+    1,
+    "A native menu transition should trigger one layout check",
   );
+  detach();
+  root.emit("bounds-changed");
+  assertEqual(checks, 1, "Detaching should stop layout checks on shutdown");
   assertEqual(
     viewBounds,
     { x: 0, y: -56, width: 900, height: 681 },

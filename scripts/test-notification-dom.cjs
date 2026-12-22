@@ -319,10 +319,18 @@ const SCENARIOS = [
     },
     expect: [{ title: "Tester B", body: "are you free tonight?" }],
   },
-  // Sending a message, from any device, advances the user's read marker, so
-  // Messenger renders the row read (Facebook's MWThreadAddOnSecondary shows
-  // the unread badge and the viewer's own last message exclusively). The
-  // engine relies on that state, not on a language-specific "You:" prefix.
+  {
+    id: "sidebar-private-previews",
+    description: "an unread row never announces a draft or a synced outgoing message",
+    steps: async (d) => {
+      await incoming(d, thread(1002), "Tester B", "Draft: still typing");
+      await incoming(d, thread(1001), "Tester A", "You: on my way");
+      await d.run(6 * SECOND);
+      await incoming(d, thread(1002), "Tester B", "You free tonight?");
+      await d.run(6 * SECOND);
+    },
+    expect: [{ title: "Tester B", body: "You free tonight?" }],
+  },
   {
     id: "baseline-self-sent",
     description: "the user's own message from another device is silent",
@@ -378,6 +386,12 @@ const SCENARIOS = [
     "words-you-up",
     "an incoming 1:1 message starting with 'you' is delivered",
     "you up?",
+  ),
+
+  messageScenario(
+    "words-you-sent",
+    "an incoming question about an earlier message is delivered",
+    "You sent me the address already?",
   ),
 
   // --- Symptom: notifications for messages the user sent -----------------
@@ -494,6 +508,33 @@ const SCENARIOS = [
     expect: [{ title: "Tester B", body: "are you free tonight?" }],
   },
 
+  {
+    id: "discard-suppressed-notifications",
+    description: "discarded native notifications and their listeners can be collected",
+    steps: async (d) => {
+      await d.page.evaluate(() => {
+        window.__discarded = Array.from({ length: 100 }, (_, i) => {
+          const item = new Notification("Activity", { body: String(i) });
+          item.addEventListener("click", () => item.close());
+          if (i % 2 === 0) item.close();
+          return new WeakRef(item);
+        });
+      });
+      const session = await d.page.context().newCDPSession(d.page);
+      try {
+        await session.send("HeapProfiler.collectGarbage");
+      } finally {
+        await session.detach();
+      }
+    },
+    expect: [],
+    check: async (d) => {
+      const retained = await d.page.evaluate(() =>
+        window.__discarded.filter((ref) => ref.deref()).length,
+      );
+      return retained ? `retained ${retained} discarded notifications` : null;
+    },
+  },
   // --- Diagnostics probe ------------------------------------------------------
   {
     id: "probe-records-structure-only",
@@ -503,7 +544,7 @@ const SCENARIOS = [
     steps: async (d) => {
       await incoming(d, thread(1002), "Tester B", "are you free tonight?");
       // Let the sidebar engine's settle delay pass so its send comes first.
-      await d.run(2 * SECOND);
+      await d.run(5 * SECOND);
       await d.facebookNotify("Tester B", {
         body: "are you free tonight?",
         tag: threadId(1002),
@@ -659,6 +700,135 @@ const SCENARIOS = [
       await d.run(5 * SECOND);
     },
     expect: [],
+  },
+  {
+    id: "muted-icon-between-scans",
+    description: "a mute icon visible for one frame during a pending alert is remembered (#105)",
+    steps: async (d) => {
+      const row = {
+        ...readList()[2],
+        body: "Tester D: lunch today?",
+        time: "now",
+        unread: true,
+      };
+      await d.replace(row);
+      await d.run(SECOND);
+      await d.replace({ ...row, muted: true });
+      await d.run(16);
+      await d.replace(row);
+      await d.run(6 * SECOND);
+      await d.replace({ ...row, body: "Tester D: tomorrow?" });
+      await d.run(6 * SECOND);
+    },
+    expect: [{ title: "Group C", body: "Tester D: tomorrow?" }],
+  },
+  {
+    id: "muted-icon-transient",
+    description: "a mute icon seen before a rerender keeps the pending alert silent",
+    steps: async (d) => {
+      const row = {
+        ...readList()[2],
+        body: "Tester D: lunch today?",
+        time: "now",
+        unread: true,
+      };
+      await d.replace({ ...row, muted: true });
+      await d.run(SECOND);
+      await d.replace(row);
+      await d.run(6 * SECOND);
+    },
+    expect: [],
+  },
+  ...["rerender", "late", "known", "read-redraw"].map((variant) => ({
+    id: `muted-icon-${variant}`,
+    description: "a delayed mute icon suppresses an unread group alert (#105)",
+    initialRows: variant === "late"
+      ? readList().slice(0, 2)
+      : variant === "known"
+        ? readList()
+        : [...readList().slice(0, 2), { ...readList()[2], muted: true }],
+    steps: async (d) => {
+      if (variant === "read-redraw") {
+        await d.replace(readList()[2]);
+        await d.run(SECOND);
+      }
+      const row = {
+        ...readList()[2],
+        body: "Tester D: lunch today?",
+        time: "now",
+        unread: true,
+      };
+      await d.replace(row);
+      await d.run(4 * SECOND);
+      await d.replace({ ...row, muted: true });
+      await d.run(5 * SECOND);
+    },
+    expect: [],
+  })),
+  ...[1300, 4800, 5050].map((delay) => ({
+    id: `preview-race-${delay}`,
+    description: "a replacement preview read shortly afterwards stays silent (#105)",
+    steps: async (d) => {
+      const row = { ...readList()[2], time: "now", unread: true };
+      await d.replace({ ...row, body: "first" });
+      await d.run(delay);
+      await d.replace({ ...row, body: "second" });
+      await d.run(500);
+      await d.replace({ ...row, body: "second", unread: false });
+      await d.run(6 * SECOND);
+    },
+    expect: [],
+  })),
+  {
+    id: "replacement-still-unread",
+    description: "a replacement that remains unread notifies once after settling",
+    steps: async (d) => {
+      const row = { ...readList()[2], time: "now", unread: true };
+      await d.replace({ ...row, body: "first" });
+      await d.run(1300);
+      await d.replace({ ...row, body: "second" });
+      await d.run(6 * SECOND);
+    },
+    expect: [{ title: "Group C", body: "second" }],
+  },
+  {
+    id: "single-preview-recheck",
+    description: "settling one alert does not reread unrelated sidebar previews",
+    initialRows: [
+      ...readList(),
+      ...Array.from({ length: 47 }, (_, i) => ({
+        ...readList()[0],
+        href: thread(2000 + i),
+      })),
+    ],
+    steps: async (d) => {
+      await incoming(d, thread(1002), "Tester B", "still there?");
+      // Count layout reads after the initial mutation scan has completed.
+      await d.page.evaluate(() => {
+        const original = window.getComputedStyle;
+        window.__titleReads = 0;
+        window.getComputedStyle = function (element, ...args) {
+          if (element.classList.contains("title")) window.__titleReads++;
+          return original.call(this, element, ...args);
+        };
+      });
+      await d.run(5 * SECOND);
+    },
+    expect: [{ title: "Tester B", body: "still there?" }],
+    check: async (d) => {
+      const reads = await d.page.evaluate(() => window.__titleReads);
+      return reads > 1 ? `read ${reads} chat title styles for one alert` : null;
+    },
+  },
+  {
+    id: "new-unmuted-conversation",
+    description: "a newly listed unmuted conversation still notifies once",
+    initialRows: readList().slice(0, 2),
+    steps: async (d) => {
+      await incoming(d, thread(1003), "Group C", "Tester D: lunch today?");
+      await d.run(5 * SECOND);
+    },
+    expect: [{ title: "Group C", body: "Tester D: lunch today?" }],
   },
   {
     id: "repeat-after-read",

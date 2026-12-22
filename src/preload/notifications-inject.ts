@@ -16,7 +16,6 @@
   const DEBUG =
     (window as Window & { __mdNotificationDebugLogging?: boolean })
       .__mdNotificationDebugLogging === true;
-  const notifications = new Map<number, any>();
   type PowerStateEvent = "suspend" | "resume" | "lock-screen" | "unlock-screen";
   let lastPowerState: {
     state: PowerStateEvent;
@@ -1176,7 +1175,7 @@
 
   // Row state comes from the shared locale-free reader (sidebar-row-signals).
   type SidebarRowSignals = {
-    readSidebarRow: (row: Element) => {
+    readSidebarRow: (row: Element, expectedThreadKey?: string) => {
       threadKey: string;
       title: string;
       preview: string;
@@ -1427,21 +1426,6 @@
 
     const { type, data: eventData } = data as { type: string; data: any };
 
-    if (type === "notification-callback") {
-      const { callbackName, id } = eventData;
-      const notification = notifications.get(id);
-      if (!notification) return;
-
-      if (notification[callbackName]) {
-        notification[callbackName]();
-      }
-
-      if (callbackName === "onclose") {
-        notifications.delete(id);
-      }
-      return;
-    }
-
     if (type === "electron-power-state") {
       const state = eventData?.state as PowerStateEvent | undefined;
       if (!state) return;
@@ -1503,8 +1487,6 @@
   // Augmented Notification class that forwards to Electron
   const augmentedNotification = Object.assign(
     class {
-      private readonly _id: number;
-
       constructor(title: string, options?: NotificationOptions) {
         // Handle React props in title and body
         let { body } = options || {};
@@ -1515,9 +1497,6 @@
 
         const titleProperties = (title as any)?.props;
         title = titleProperties ? titleProperties.content?.[0] : title || "";
-
-        this._id = counter++;
-        notifications.set(this._id, this as any);
 
         // Diagnostics mode: Facebook's notifications are allowed to fire
         // only so their structure can be recorded. Never show them.
@@ -1532,7 +1511,7 @@
         }
 
         log("=== NATIVE NOTIFICATION INTERCEPTED ===", {
-          id: this._id,
+          id: counter++,
           title,
           body,
         });
@@ -2007,10 +1986,9 @@
   // This accounts for Messenger batching old notification delivery on load
   const NATIVE_NOTIFICATION_SUPPRESS_MS = 8000;
   const RESUME_SETTLING_MS = 8000;
-  // Messenger can show a new preview a moment before it applies the read
-  // state (a reply from another device, or a message already read
-  // elsewhere after wake). Waiting lets that state arrive first.
-  const SIDEBAR_SETTLE_MS = 1500;
+  // Even a previously visible row can lose its mute icon during a redraw.
+  // Give each new preview time to receive both read and mute state (#105).
+  const SIDEBAR_SETTLE_MS = 5000;
   // Hidden pages run timers about once a minute, so only a much longer gap
   // means the computer slept (including Modern Standby, which may not emit
   // a resume event).
@@ -2022,7 +2000,6 @@
 
   type SidebarThreadState = {
     preview: string;
-    unread: boolean;
     // Preview already announced or recorded as seen; cleared once read.
     // Kept when the row leaves the rendered list, so a virtualised row
     // that renders again is not announced twice.
@@ -2035,17 +2012,21 @@
 
   const readSidebarRows = (
     sidebar: Element,
+    expectedThreadKey?: string,
   ): Array<{ element: Element; row: SidebarRow }> => {
     const signals = getSidebarRowSignals();
     if (!signals) return [];
     const seen = new Set<string>();
     const rows: Array<{ element: Element; row: SidebarRow }> = [];
-    sidebar.querySelectorAll(selectors.conversationRow).forEach((element) => {
-      const row = signals.readSidebarRow(element);
-      if (!row || seen.has(row.threadKey)) return;
-      seen.add(row.threadKey);
+    const elements = sidebar.querySelectorAll(selectors.conversationRow);
+    for (let i = 0; i < elements.length; i++) {
+      const element = elements[i];
+      const row = signals.readSidebarRow(element, expectedThreadKey);
+      if (!row || seen.has(row.threadKey)) continue;
       rows.push({ element, row });
-    });
+      if (expectedThreadKey) break;
+      seen.add(row.threadKey);
+    }
     return rows;
   };
 
@@ -2062,12 +2043,14 @@
     let unreadCount = 0;
     for (const { row } of readSidebarRows(sidebar)) {
       cancelSidebarCheck(row.threadKey);
+      if (!row.unread) {
+        sidebarThreads.delete(row.threadKey);
+        continue;
+      }
       sidebarThreads.set(row.threadKey, {
         preview: row.preview,
-        unread: row.unread,
-        announcedPreview: row.unread ? row.preview : null,
+        announcedPreview: row.preview,
       });
-      if (!row.unread) continue;
       unreadCount += 1;
       // The native path deduplicates against these records.
       recordNotification(row.threadKey, row.preview, {
@@ -2142,7 +2125,7 @@
 
     const sidebar = findSidebarElement() || currentSidebarElement;
     const entry = sidebar
-      ? readSidebarRows(sidebar).find(({ row }) => row.threadKey === threadKey)
+      ? readSidebarRows(sidebar, threadKey)[0]
       : undefined;
     if (!entry) {
       log("Sidebar notification skipped - row no longer listed", {
@@ -2168,12 +2151,15 @@
       });
       return;
     }
-    if (state?.announcedPreview === row.preview) return;
+    // The DOM may have changed inside the scan debounce window. Never
+    // deliver a newer preview on the previous preview's timer.
+    if (state?.preview !== row.preview || state.announcedPreview === row.preview) {
+      return;
+    }
 
     const markSeen = () => {
       sidebarThreads.set(threadKey, {
         preview: row.preview,
-        unread: true,
         announcedPreview: row.preview,
       });
     };
@@ -2189,6 +2175,16 @@
       log("Sidebar notification skipped - message synced late", {
         href: threadKey,
         timeLabel: row.timeLabel,
+      });
+      markSeen();
+      return;
+    }
+    // The unread badge can outlive a synced send, or appear while the
+    // sidebar still shows a local draft instead of the incoming message.
+    // Require an explicit label so questions like "You sent me that?" pass.
+    if (/^(?:draft|you)\s*[:：]/i.test(row.preview)) {
+      log("Sidebar notification skipped - self-authored preview", {
+        href: threadKey,
       });
       markSeen();
       return;
@@ -2214,6 +2210,14 @@
     sendNotification(row.title, row.preview, "MUTATION", icon, threadKey);
   };
 
+  const rememberMutedPreview = (row: SidebarRow): void => {
+    cancelSidebarCheck(row.threadKey);
+    sidebarThreads.set(row.threadKey, {
+      preview: row.preview,
+      announcedPreview: row.preview,
+    });
+  };
+
   const processSidebar = (sidebar: Element): void => {
     if (isSettling) return;
 
@@ -2221,29 +2225,22 @@
       const previous = sidebarThreads.get(row.threadKey);
       if (!row.unread) {
         cancelSidebarCheck(row.threadKey);
-        sidebarThreads.set(row.threadKey, {
-          preview: row.preview,
-          unread: false,
-          announcedPreview: null,
-        });
+        sidebarThreads.delete(row.threadKey);
         continue;
       }
 
-      const changed =
-        !previous || !previous.unread || previous.preview !== row.preview;
+      if (row.muted) {
+        rememberMutedPreview(row);
+        continue;
+      }
+      if (previous?.preview === row.preview) continue;
       const announcedPreview = previous?.announcedPreview ?? null;
       sidebarThreads.set(row.threadKey, {
         preview: row.preview,
-        unread: true,
         announcedPreview,
       });
-      if (
-        !changed ||
-        row.preview === announcedPreview ||
-        pendingSidebarChecks.has(row.threadKey)
-      ) {
-        continue;
-      }
+      cancelSidebarCheck(row.threadKey);
+      if (row.preview === announcedPreview) continue;
 
       pendingSidebarChecks.set(
         row.threadKey,
@@ -2280,7 +2277,33 @@
     const SIDEBAR_SCAN_DELAY_MS = 100;
     let observedSidebar: Element | null = null;
     let scanTimeoutId: number | null = null;
-    const observer = new MutationObserver(() => {
+    // A muted row can disappear before the debounced scan (#105). Inspect
+    // new icons immediately without scanning every row on presence updates.
+    const checkAddedIcon = (node: Node): void => {
+      if (!(node instanceof Element) || !node.isConnected) return;
+      const signals = getSidebarRowSignals();
+      const subtree = node.closest("svg") ?? node;
+      if (!signals?.isSidebarRowMuted(subtree)) return;
+      const parent = subtree.closest(selectors.conversationRow);
+      const rows = parent
+        ? [parent]
+        : subtree.querySelectorAll(selectors.conversationRow);
+      rows.forEach((element) => {
+        const row = signals.readSidebarRow(element);
+        if (row?.unread && row.muted) rememberMutedPreview(row);
+      });
+    };
+    const iconAttributes = ["d", "href", "xlink:href"];
+    const observer = new MutationObserver((records) => {
+      if (!isSettling) {
+        for (const record of records) {
+          if (record.type === "childList") {
+            record.addedNodes.forEach(checkAddedIcon);
+          } else if (iconAttributes.includes(record.attributeName ?? "")) {
+            checkAddedIcon(record.target);
+          }
+        }
+      }
       if (scanTimeoutId !== null) return;
       scanTimeoutId = window.setTimeout(() => {
         scanTimeoutId = null;
@@ -2297,7 +2320,7 @@
         subtree: true,
         childList: true,
         attributes: true,
-        attributeFilter: ["class", "style", "src", "alt", "aria-label"],
+        attributeFilter: ["class", "style", "src", "alt", "aria-label", ...iconAttributes],
       });
       startSettlingPeriod({
         reason,
