@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -6,7 +7,7 @@ import test from 'node:test';
 import {buildPublication} from './build-homebrew-publication.mjs';
 import {stage} from './stage-homebrew-publication.mjs';
 
-test('staged casks preserve Homebrew stanza groups', () => {
+test('staged Homebrew casks preserve stanza groups and archive bytes across Python versions', () => {
   const root = mkdtempSync(join(tmpdir(), 'messenger-homebrew-stage-'));
   try {
     const assets = join(root, 'assets'); const output = join(root, 'output'); mkdirSync(assets);
@@ -14,6 +15,18 @@ test('staged casks preserve Homebrew stanza groups', () => {
       for (const arch of ['arm64', 'x64']) writeFileSync(join(assets, `${prefix}-${arch}.zip`), `${prefix}-${arch}`);
     }
     stage({channel: 'stable', tag: 'v1.2.3', assetsDirectory: assets, outputDirectory: output, commit: 'c'.repeat(40), runId: 4, runAttempt: 2});
+    // Python 3.15 changed the default gzip level from 9 to 6.
+    const archives = [9, 6].map(level => {
+      const archive = join(root, `bundle-${level}.tar.gz`);
+      execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', `
+import functools, gzip, runpy, sys
+gzip.GzipFile = functools.partial(gzip.GzipFile, compresslevel=${level})
+sys.argv[0] = 'scripts/create-homebrew-archive.py'
+runpy.run_path(sys.argv[0], run_name='__main__')
+`, join(output, 'publication'), archive]);
+      return readFileSync(archive);
+    });
+    assert.deepEqual(archives[0], archives[1], 'Homebrew archive depends on the Python gzip default');
     for (const name of ['facebook-messenger-desktop.rb', 'facebook-messenger-desktop@beta.rb']) {
       const cask = readFileSync(join(output, 'publication', 'Casks', name), 'utf8');
       assert.match(cask, /  depends_on macos: :monterey\n\n  app /);

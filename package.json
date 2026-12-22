@@ -48,7 +48,7 @@
     "test:requests-back:gui": "node scripts/test-archived-chat-back-gui.js --target-label \"Message requests\"",
     "test:requests-home:gui": "node scripts/test-archived-chat-back-gui.js --target-label \"Message requests\" --home-after-subview",
     "test:release:confirm": "node -r ./scripts/register-ts.js scripts/test-release-confirmation.ts",
-    "test:release:mac": "node scripts/test-macos-release-contract.mjs",
+    "test:release:mac": "node scripts/test-macos-release-contract.mjs && node scripts/test-homebrew-publication.mjs",
     "test:release:integrity": "node -r ./scripts/register-ts.js scripts/test-release-integrity.ts",
     "test:release:tuf": "node scripts/test-tuf-production.cjs && node -r ./scripts/register-ts.js scripts/test-tuf-update-feed.ts && node scripts/test-update-metadata.mjs",
     "test:release": "node -r ./scripts/register-ts.js scripts/test-release-version.ts && npm run test:release:confirm && npm run test:release:integrity && npm run test:release:mac && npm run test:release:tuf && npm run test:linux-sandbox"
