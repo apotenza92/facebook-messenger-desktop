@@ -2,13 +2,13 @@
 
 ## [Unreleased]
 
+## [1.5.0-beta.3] - 2026-12-22
+
 ### Security
 
 - Update typescript-eslint to fix minimatch advisories in the lint tools.
-
 - Update glob, minimatch and semver in the updater and refresh tar and
   cross-spawn in the build tools.
-
 - Update Electron to 42.11.18, as Electron 41 no longer receives security
   fixes. This distrusts compromised eMudhra intermediate certificates, applies
   SameSite cookie restrictions to windows opened from links, and stops
@@ -29,13 +29,10 @@
 - Reduce repeated layout scans when opening chats and media. Pause routine
   layout checks while hidden and refresh when the window returns.
 - Skip Messenger notification scripts on the built-in login and offline pages.
-
 - Reduce idle CPU work on Windows and Linux by responding to menu bar size
   changes instead of polling window dimensions 20 times per second.
-
 - Reduce sidebar work by checking only the affected chat’s preview and read
   status when a notification is due.
-
 - Build Windows installers with normal instead of maximum compression, which
   makes release builds several minutes faster. Installers are about 0.3% larger.
 
@@ -43,7 +40,6 @@
 
 - Release discarded notifications and their listeners, and stop retaining
   sidebar previews after chats are marked read (#105).
-
 - Keep Facebook's navigation bar hidden when large attachments and download
   controls appear in an ordinary chat (#120).
 - Skip sidebar alerts for previews labelled “Draft:” or “You:” while the chat
@@ -53,7 +49,6 @@
   can finish loading mute icons and read status, even in existing chats.
   Remember mute icons that disappear during a redraw and skip alerts for
   messages read during the wait (#105).
-
 - Stop offering to move the app into Applications when macOS runs it from a
   temporary App Translocation copy, which happens when a downloaded app was
   moved without Finder. Choosing Replace there could delete the installed app.
