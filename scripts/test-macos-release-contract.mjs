@@ -1843,6 +1843,17 @@ function testWorkflowContract() {
     jobSource(workflow, "release"),
     /needs:[\s\S]*?assemble-linux/,
   );
+  const linuxAssembly = jobSource(workflow, "assemble-linux");
+  assert.match(
+    linuxAssembly,
+    /if: needs\.validate-release\.outputs\.channel == 'beta'\s+uses: actions\/download-artifact@[^\n]+\s+with:\s+name: (linux-input-\$\{\{ matrix\.arch \}\}-beta)\s+path: linux-variants\/\1\s/,
+    "A single Linux beta download needs an explicit variant directory",
+  );
+  assert.match(
+    linuxAssembly,
+    /if: needs\.validate-release\.outputs\.channel == 'stable'\s+uses: actions\/download-artifact@[^\n]+\s+with:\s+path: linux-variants\s+pattern: linux-input-\$\{\{ matrix\.arch \}\}-\*/,
+    "Stable Linux releases need both branded inputs",
+  );
   const windowsBuildJob = jobSource(workflow, "build-windows");
   assert.match(windowsBuildJob, /Save updater candidate app archive/);
   assert.match(
