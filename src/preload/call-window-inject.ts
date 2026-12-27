@@ -20,6 +20,7 @@
   const activePeerConnections = new Set<RTCPeerConnection>();
   let hasSeenActiveCallUi = false;
   let callHasEnded = false;
+  let callGeneration = 0;
   let postCallUserGestureUntil = 0;
   let blockedPostCallMediaRequests = 0;
   let callWindowStateTimer: number | null = null;
@@ -67,8 +68,10 @@
       scheduleCallWindowState("user-started-next-call");
     }
 
+    // A redial can reopen capture while an earlier request is still pending.
+    const generation = callGeneration;
     const stream = await originalGetUserMedia(constraints);
-    if (callHasEnded) {
+    if (generation !== callGeneration) {
       blockedPostCallMediaRequests++;
       stopStreamTracks(stream, "call ended while media request was pending");
       scheduleCallWindowState("pending-media-request-stopped-after-call-end");
@@ -319,7 +322,7 @@
     /how was the quality/i,
   ];
 
-  let hasDetectedCallEnd = false;
+  let suppressDuplicateEndUntil = 0;
 
   function hasCallEndedSignal(text: string): boolean {
     const normalized = String(text || "")
@@ -330,19 +333,16 @@
   }
 
   function handleCallEnded(): void {
-    if (hasDetectedCallEnd) return;
+    // Suppress repeats only while the same call is still ended.
+    if (callHasEnded && performance.now() < suppressDuplicateEndUntil) return;
     if (!hasSeenActiveCallUi) return;
-    hasDetectedCallEnd = true;
+    suppressDuplicateEndUntil = performance.now() + 5000;
     callHasEnded = true;
+    callGeneration++;
     postCallUserGestureUntil = 0;
 
     emitCallWindowState("call-ended");
     stopAllMediaTracks("call ended");
-
-    // Reset after delay for multiple calls in same window
-    setTimeout(() => {
-      hasDetectedCallEnd = false;
-    }, 5000);
   }
 
   mediaDevices.addEventListener("devicechange", () => {
