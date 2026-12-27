@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Include the release contract in Linux Snap packages so the app can load it at startup.
+
 ### Security
 
 - Update minimatch and plist in the packaging tools to address security
