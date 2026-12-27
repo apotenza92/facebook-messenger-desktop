@@ -6,6 +6,8 @@
 
 - Update minimatch and plist in the packaging tools to address security
   advisories affecting file matching and property list parsing.
+- Redact caller identities from diagnostic records and omit the last key and
+  key code from navigation logs, including when exporting older records.
 
 ## [1.5.0-beta.3] - 2026-12-22
 

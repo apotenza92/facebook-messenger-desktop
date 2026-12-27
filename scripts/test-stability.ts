@@ -395,6 +395,54 @@ const runDebugLogStoreTests = () => {
     assert(!exportedText.includes("Tester"), "export redacts old raw lines");
     assert(!exportedText.includes('{"truncated":'), "partial lines are dropped");
 
+    const diagnostic = {
+      caller: "SyntheticCaller",
+      nested: {
+        normalizedCaller: "SyntheticCaller",
+        fallbackCaller: "SyntheticCaller",
+      },
+      latestMainNavigationInput: {
+        type: "keyDown",
+        key: "Ω",
+        code: "KeyQ",
+        modifiers: ["shift"],
+      },
+      error: { code: "EIO" },
+      key: "diagnostic-category",
+    };
+    const checkDiagnostic = (record: typeof diagnostic) => {
+      const json = JSON.stringify(record);
+      assert(!json.includes("SyntheticCaller"), "caller identity is private");
+      assert(!json.includes("Ω") && !json.includes("KeyQ"), "input is private");
+      assertEqual(
+        record.latestMainNavigationInput.type,
+        "keyDown",
+        "input type survives",
+      );
+      assertEqual(
+        record.latestMainNavigationInput.modifiers[0],
+        "shift",
+        "modifiers survive",
+      );
+      assertEqual(record.error.code, "EIO", "error codes survive");
+      assertEqual(record.key, "diagnostic-category", "unrelated keys survive");
+    };
+    const diagnosticPath = path.join(dir, "diagnostic.ndjson");
+    store.append(diagnosticPath, diagnostic);
+    checkDiagnostic(JSON.parse(fs.readFileSync(diagnosticPath, "utf8")));
+    fs.writeFileSync(
+      getRotatedDebugLogPath(diagnosticPath),
+      JSON.stringify(diagnostic) + "\n",
+    );
+    assertEqual(
+      store.exportTo(diagnosticPath, exported),
+      2,
+      "both generations exported",
+    );
+    for (const line of fs.readFileSync(exported, "utf8").trim().split("\n")) {
+      checkDiagnostic(JSON.parse(line));
+    }
+
     const legacy = path.join(dir, "reload-debug.ndjson");
     fs.writeFileSync(legacy, `${JSON.stringify(event)}\n`);
     fs.writeFileSync(getRotatedDebugLogPath(legacy), "raw\n");
