@@ -125,6 +125,9 @@ export function createDebugLogRedactor(options: {
   };
 
   const redact = (value: unknown, key: string | null, depth: number): unknown => {
+    if (key !== null && /caller$/i.test(key) && value != null) {
+      return "[redacted]";
+    }
     if (key !== null && isTextKey(key)) {
       // Nested objects under a text key (e.g. { title: { text } }) are still
       // walked so their structure stays visible.
@@ -156,6 +159,13 @@ export function createDebugLogRedactor(options: {
     if (typeof value === "object") {
       const out: Record<string, unknown> = {};
       for (const [childKey, child] of Object.entries(value)) {
+        // Older reload logs include the last key and its physical location.
+        if (
+          key === "latestMainNavigationInput" &&
+          (childKey === "key" || childKey === "code")
+        ) {
+          continue;
+        }
         out[scrubString(childKey)] = redact(child, childKey, depth - 1);
       }
       return out;

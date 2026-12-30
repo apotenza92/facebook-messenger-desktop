@@ -1856,8 +1856,6 @@ function attachWebContentsReloadDebugHandlers(
     latestMainNavigationInputByWebContentsId.set(webContents.id, {
       timestamp: Date.now(),
       type: input.type,
-      key: input.key,
-      code: input.code,
       modifiers: [
         input.control ? "control" : null,
         input.meta ? "meta" : null,
