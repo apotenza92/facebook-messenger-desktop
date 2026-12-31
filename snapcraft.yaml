@@ -118,6 +118,7 @@ parts:
       
       # Copy app files to opt/Messenger
       cp -r dist $SNAPCRAFT_PART_INSTALL/opt/Messenger/
+      cp release-contract.cjs "$SNAPCRAFT_PART_INSTALL/opt/Messenger/"
       cp -r assets $SNAPCRAFT_PART_INSTALL/opt/Messenger/ || true
       cp package.json $SNAPCRAFT_PART_INSTALL/opt/Messenger/ || true
       cp package-lock.json $SNAPCRAFT_PART_INSTALL/opt/Messenger/ || true
@@ -126,6 +127,7 @@ parts:
       (
         cd $SNAPCRAFT_PART_INSTALL/opt/Messenger
         npm ci --omit=dev --ignore-scripts
+        node -e "require('./release-contract.cjs')"
       )
       
       # Create launcher script

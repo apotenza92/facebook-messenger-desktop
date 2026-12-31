@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Include the release contract in Linux Snap packages so the app can load it at startup.
+
 ### Security
 
 - Wait for the final Flatpak uninstall confirmation before scheduling app data removal.

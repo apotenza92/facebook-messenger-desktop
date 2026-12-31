@@ -64,6 +64,17 @@ function run(): void {
     'Snap build must not rely on ELECTRON_SKIP_BINARY_DOWNLOAD, which Electron 42+ ignores',
   );
 
+  assert.match(
+    snapcraft,
+    /^ +cp release-contract\.cjs "\$SNAPCRAFT_PART_INSTALL\/opt\/Messenger\/"$/m,
+    'Snap must copy the release contract required by dist/main/main.js',
+  );
+  assert.match(
+    snapcraft,
+    /npm ci --omit=dev --ignore-scripts\s+node -e "require\('\.\/release-contract\.cjs'\)"/,
+    'Snap must load the release contract from the staged application directory',
+  );
+
   const mainProcess = readRootFile('src/main/main.ts');
   assert.match(
     mainProcess,
