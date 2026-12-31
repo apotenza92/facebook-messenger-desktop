@@ -6,6 +6,8 @@
 
 - Update minimatch and plist in the packaging tools to address security
   advisories affecting file matching and property list parsing.
+- Update js-yaml and minimatch in the updater to address denial-of-service
+  advisories, and glob to fix ignore patterns that could be skipped.
 - Redact caller identities from diagnostic records and omit the last key and
   key code from navigation logs, including when exporting older records.
 
