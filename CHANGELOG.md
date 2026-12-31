@@ -12,6 +12,10 @@
 - Redact caller identities from diagnostic records and omit the last key and
   key code from navigation logs, including when exporting older records.
 
+### Privacy
+
+- Release media tracks when a quick redial ends and discard pending capture from an earlier call.
+
 ## [1.5.0-beta.3] - 2026-12-22
 
 ### Security

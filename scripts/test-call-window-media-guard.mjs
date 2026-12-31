@@ -141,7 +141,9 @@ class FakeMutationObserver {
   observe() {}
 }
 
+let now = 10_000;
 const context = vm.createContext({
+  performance: { now: () => now },
   console: {
     log() {},
   },
@@ -179,18 +181,17 @@ assert(
   "active call UI should be observed before accepting a call-ended signal",
 );
 
-document.body.innerText = "Call ended";
-mutationCallback([
-  {
-    type: "childList",
-    addedNodes: [
-      {
-        nodeType: 3,
-        nodeValue: "Call ended",
-      },
-    ],
-  },
-]);
+function signalCallEnd() {
+  document.body.innerText = "Call ended";
+  mutationCallback([
+    {
+      type: "childList",
+      addedNodes: [{ nodeType: 3, nodeValue: "Call ended" }],
+    },
+  ]);
+}
+
+signalCallEnd();
 await new Promise((resolve) => setTimeout(resolve, 5));
 
 assert.equal(
@@ -244,5 +245,43 @@ assert(
   redialStream.getTracks().every((track) => track.readyState === "live"),
   "a user-initiated redial should be allowed to acquire live media",
 );
+
+signalCallEnd();
+assert.equal(
+  redialStream.getTracks()[0].readyState,
+  "ended",
+  "ending a rapid redial must release its microphone immediately",
+);
+documentListeners.get("pointerdown")({ isTrusted: false });
+await assert.rejects(mediaDevices.getUserMedia({ audio: true }), {
+  name: "AbortError",
+});
+
+// The fake browser returns a promise. End this call and start the next one
+// in the same turn, before the pending capture resumes after its await.
+documentListeners.get("pointerdown")({ isTrusted: true });
+const pending = mediaDevices.getUserMedia({ audio: true });
+const lateStream = createdStreams.at(-1);
+signalCallEnd();
+documentListeners.get("pointerdown")({ isTrusted: true });
+signalCallEnd(); // Duplicate end notification before the next request.
+const next = mediaDevices.getUserMedia({ audio: true });
+await assert.rejects(pending, { name: "AbortError" });
+assert.equal(lateStream.getTracks()[0].readyState, "ended");
+const currentStream = await next;
+assert.equal(currentStream.getTracks()[0].readyState, "live");
+signalCallEnd();
+assert.equal(currentStream.getTracks()[0].readyState, "ended");
+assert.equal(getUserMediaCalls, 3);
+
+// A late peer track must still be swept on a subsequent end notification
+// after the duplicate suppression interval.
+const peer = new windowObject.RTCPeerConnection();
+const peerStream = new FakeMediaStream();
+const [peerTrack] = peerStream.getTracks();
+peer.addTrack(peerTrack, peerStream);
+now += 5_001;
+signalCallEnd();
+assert.equal(peerTrack.readyState, "ended");
 
 console.log("call-window post-call media guard tests passed");
