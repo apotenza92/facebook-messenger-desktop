@@ -4,6 +4,7 @@
 
 ### Security
 
+- Wait for the final Flatpak uninstall confirmation before scheduling app data removal.
 - Update minimatch and plist in the packaging tools to address security
   advisories affecting file matching and property list parsing.
 - Update js-yaml and minimatch in the updater to address denial-of-service

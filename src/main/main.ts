@@ -7418,10 +7418,28 @@ async function handleUninstallRequest(): Promise<void> {
   // Only after user confirms, detect the package manager (may involve file I/O)
   const packageManager = detectPackageManagerFromCache();
 
+  // Cleanup starts on a timer, so wait for every confirmation first.
+  if (packageManager?.name === "Flatpak") {
+    const result = await dialog.showMessageBox({
+      type: "question",
+      title: `Uninstall ${APP_DISPLAY_NAME}`,
+      message: `Are you sure you want to uninstall ${APP_DISPLAY_NAME}?`,
+      detail:
+        "This will remove the application and schedule deletion of its local data, including settings, cache, and logs.",
+      buttons: ["Uninstall", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+    });
+
+    if (result.response !== 0) {
+      return; // User cancelled
+    }
+  }
+
   // Remove from dock (macOS) or taskbar (Windows)
   removeFromDockAndTaskbar();
 
-  // Perform deletion after the app exits to avoid Electron recreating files (Crashpad, logs, etc.)
+  // Schedule cleanup only after the user has agreed to remove app data.
   const targets = uninstallTargets().map((t) => t.path);
   scheduleExternalCleanup(targets);
 
@@ -7441,21 +7459,6 @@ async function handleUninstallRequest(): Promise<void> {
       "[Uninstall] Flatpak detected - attempting uninstall via flatpak-spawn",
     );
     const flatpakAppId = process.env.FLATPAK_ID || FLATPAK_APP_ID;
-
-    const result = await dialog.showMessageBox({
-      type: "question",
-      title: `Uninstall ${APP_DISPLAY_NAME}`,
-      message: `Are you sure you want to uninstall ${APP_DISPLAY_NAME}?`,
-      detail:
-        "This will remove the application. Your data in ~/.var/app can be removed manually if desired.",
-      buttons: ["Uninstall", "Cancel"],
-      defaultId: 1,
-      cancelId: 1,
-    });
-
-    if (result.response === 1) {
-      return; // User cancelled
-    }
 
     try {
       // Use flatpak-spawn to run uninstall on the host system
