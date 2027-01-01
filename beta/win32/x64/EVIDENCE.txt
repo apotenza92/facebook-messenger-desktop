@@ -2,13 +2,13 @@ Messenger Desktop production TUF repository
 Root version: 1
 Root SHA-256: 6656f0dee4d52eb8d9c6e37c3799c4db39a90159edf185bff08018dc16d4be8a
 Target: latest.yml
-Target SHA-256: fe7efee2aef73d474a58f394528cdcf0f4a61351db35715df58e2127564f8fe4
-targets version: 8
-targets expires: 2027-12-22T04:12:38.904Z
+Target SHA-256: dd4154a2f72b50217902bd9eee3d4e014f602237f46b52f3c9cdf892da015b96
+targets version: 9
+targets expires: 2028-01-01T08:06:52.818Z
 targets key ID: 91fb4d611611e22e7ec146a7cc65caf10276353aa1648746585b7fbe013ca2c8
-snapshot version: 8
-snapshot expires: 2027-06-20T04:12:38.904Z
+snapshot version: 9
+snapshot expires: 2027-06-30T08:06:52.818Z
 snapshot key ID: 3febda8c1838971eefa1bad139cf4d319e8eb1215c1fdce7c7f4385b2caf51fd
-timestamp version: 8
-timestamp expires: 2027-02-05T04:12:38.904Z
+timestamp version: 9
+timestamp expires: 2027-02-15T08:06:52.818Z
 timestamp key ID: f2b5c5c4418423c8f719bca74a922bb12f9bf65c5daf5b25adb495149226280b

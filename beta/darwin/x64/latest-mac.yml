@@ -1,11 +1,11 @@
-version: 1.5.0-beta.3
+version: 1.5.0-beta.4
 files:
-  - url: https://github.com/apotenza92/facebook-messenger-desktop/releases/download/v1.5.0-beta.3/Messenger-Beta-macos-x64.zip
-    sha512: rf+wYn3vMW8ft++mNKZPG5Vr2m9yeiObW+Qg/Rh3FMgIAfUNMkiSwjG+UHD/bqR/2n4Pt9JqZSb586HmuXu/hQ==
-    size: 130708302
-  - url: https://github.com/apotenza92/facebook-messenger-desktop/releases/download/v1.5.0-beta.3/Messenger-Beta-macos-arm64.zip
-    sha512: IEYz9CBEVpMf2GAHSwzo0lqFYDlA3fYPf8SHPa0i1ng+Dv/H7wWm9dM7plsL+0O3DlNpMlzGzfdL3h0sMphxXQ==
-    size: 123668634
-path: https://github.com/apotenza92/facebook-messenger-desktop/releases/download/v1.5.0-beta.3/Messenger-Beta-macos-x64.zip
-sha512: rf+wYn3vMW8ft++mNKZPG5Vr2m9yeiObW+Qg/Rh3FMgIAfUNMkiSwjG+UHD/bqR/2n4Pt9JqZSb586HmuXu/hQ==
-releaseDate: '2026-12-22T04:04:40.136Z'
+  - url: https://github.com/apotenza92/facebook-messenger-desktop/releases/download/v1.5.0-beta.4/Messenger-Beta-macos-x64.zip
+    sha512: HzQUbs5zcSoQaUpovC3ivg8tIHksHKJkGjQ55/zbxHSoJPn1QU/6CZ6VfIZ17F5MVcDVFXzan+WQyNADALrFfQ==
+    size: 129926083
+  - url: https://github.com/apotenza92/facebook-messenger-desktop/releases/download/v1.5.0-beta.4/Messenger-Beta-macos-arm64.zip
+    sha512: geZEg8brfDnqtLrkyKG71p5oDIOD0ggRf1/n6i4oNisF2N9MBKTbVzez1ZG+75ygmJclpdeELQSf1TSVWIPpjw==
+    size: 122886431
+path: https://github.com/apotenza92/facebook-messenger-desktop/releases/download/v1.5.0-beta.4/Messenger-Beta-macos-x64.zip
+sha512: HzQUbs5zcSoQaUpovC3ivg8tIHksHKJkGjQ55/zbxHSoJPn1QU/6CZ6VfIZ17F5MVcDVFXzan+WQyNADALrFfQ==
+releaseDate: '2027-01-01T08:03:41.776Z'

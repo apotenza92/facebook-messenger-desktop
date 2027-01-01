@@ -1,7 +1,7 @@
-version: 1.5.0-beta.3
+version: 1.5.0-beta.4
 files:
-  - url: https://github.com/apotenza92/facebook-messenger-desktop/releases/download/v1.5.0-beta.3/facebook-messenger-desktop-beta-arm64.AppImage
-    sha512: OjNmVkwC5/lLZX4ahd7XP622tDz/x8Jal6RGW1NpQYLNdaHIHpQo0I2RgFPfjRwrOy0g1CnvYdUtZjqhBcvtww==
-    size: 95480998
-path: https://github.com/apotenza92/facebook-messenger-desktop/releases/download/v1.5.0-beta.3/facebook-messenger-desktop-beta-arm64.AppImage
-sha512: OjNmVkwC5/lLZX4ahd7XP622tDz/x8Jal6RGW1NpQYLNdaHIHpQo0I2RgFPfjRwrOy0g1CnvYdUtZjqhBcvtww==
+  - url: https://github.com/apotenza92/facebook-messenger-desktop/releases/download/v1.5.0-beta.4/facebook-messenger-desktop-beta-arm64.AppImage
+    sha512: r3lZMGo818rRyzDnBF9duaUTJDX9ngyc102ymEzwcEY8LRvP1iP2RRXmbsJ2f95R7UWa2RdI5vaTapasMxjBWw==
+    size: 95312545
+path: https://github.com/apotenza92/facebook-messenger-desktop/releases/download/v1.5.0-beta.4/facebook-messenger-desktop-beta-arm64.AppImage
+sha512: r3lZMGo818rRyzDnBF9duaUTJDX9ngyc102ymEzwcEY8LRvP1iP2RRXmbsJ2f95R7UWa2RdI5vaTapasMxjBWw==

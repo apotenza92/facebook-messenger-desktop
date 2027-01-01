@@ -1,7 +1,7 @@
-version: 1.5.0-beta.3
+version: 1.5.0-beta.4
 files:
-  - url: https://github.com/apotenza92/facebook-messenger-desktop/releases/download/v1.5.0-beta.3/Messenger-Beta-windows-x64-setup.exe
-    sha512: IbvzvLgd4YOjNoZ8pLxntaewApi1gj58mWPD6xC8KZq5sh8Oc/Hbh/AlFkKMUFjuMxZ0yQZbBGcBabycXECkwQ==
-    size: 149404949
-path: https://github.com/apotenza92/facebook-messenger-desktop/releases/download/v1.5.0-beta.3/Messenger-Beta-windows-x64-setup.exe
-sha512: IbvzvLgd4YOjNoZ8pLxntaewApi1gj58mWPD6xC8KZq5sh8Oc/Hbh/AlFkKMUFjuMxZ0yQZbBGcBabycXECkwQ==
+  - url: https://github.com/apotenza92/facebook-messenger-desktop/releases/download/v1.5.0-beta.4/Messenger-Beta-windows-x64-setup.exe
+    sha512: 7kclPW6FQ2Esbyu8tH1F4xJLA4Mu+sDVEUAR+a3KYLg+qsETxZrZ6bYN2E0D6WjKvS+q81bWbT3E94BtL8g0Wg==
+    size: 148661328
+path: https://github.com/apotenza92/facebook-messenger-desktop/releases/download/v1.5.0-beta.4/Messenger-Beta-windows-x64-setup.exe
+sha512: 7kclPW6FQ2Esbyu8tH1F4xJLA4Mu+sDVEUAR+a3KYLg+qsETxZrZ6bYN2E0D6WjKvS+q81bWbT3E94BtL8g0Wg==
