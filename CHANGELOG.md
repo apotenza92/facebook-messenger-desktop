@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.5.0-beta.4] - 2027-01-01
+
 ### Fixed
 
 - Include the release contract in Linux Snap packages so the app can load it at startup.
